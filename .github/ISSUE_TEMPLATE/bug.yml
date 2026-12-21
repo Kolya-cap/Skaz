@@ -1,0 +1,50 @@
+name: Bug report
+description: Something in Skaz does not work as expected
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not paste private dictated text. Describe it instead.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened
+      placeholder: I pressed the hotkey and nothing appeared on the clipboard.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Select the Parakeet model
+        2. Dictate a sentence in Russian
+        3. Press the hotkey again
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      value: |
+        - OS and version: [e.g. macOS 26.2]
+        - Chip and memory: [e.g. M1, 16 GB]
+        - Skaz version or commit:
+        - Speech model:
+    validations:
+      required: false
+  - type: checkboxes
+    id: terms
+    attributes:
+      label: Confirmation
+      options:
+        - label: I searched existing issues and this is not a duplicate
+          required: true

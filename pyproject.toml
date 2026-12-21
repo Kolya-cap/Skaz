@@ -1,0 +1,33 @@
+[project]
+name = "skaz"
+version = "0.1.0"
+description = "Local voice dictation: press a hotkey, speak, get the text on your clipboard."
+readme = "README.md"
+license = "MIT"
+authors = [
+    { name = "Nikolai", email = "178821851+Kolya-cap@users.noreply.github.com" }
+]
+requires-python = ">=3.12"
+dependencies = []
+
+[build-system]
+requires = ["uv_build>=0.13.8,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "mypy>=2.5.0",
+    "ruff>=0.17.8",
+]
+
+[tool.ruff]
+# PEP 8 line length.
+line-length = 79
+
+[tool.ruff.lint]
+# pycodestyle, pyflakes, isort, pep8-naming, pyupgrade, bugbear, bandit.
+select = ["E", "W", "F", "I", "N", "UP", "B", "S"]
+
+[tool.mypy]
+strict = true
+files = ["src"]
