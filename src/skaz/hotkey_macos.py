@@ -1,0 +1,141 @@
+"""Global Hotkey on macOS through Carbon RegisterEventHotKey.
+
+Carbon hotkeys need no Input Monitoring or Accessibility permission and
+report both press and release. The app's event loop delivers them on the
+main thread. Same approach as QHotkey and quickmachotkey.
+"""
+
+import ctypes
+import itertools
+from collections.abc import Callable
+
+_carbon = ctypes.CDLL("/System/Library/Frameworks/Carbon.framework/Carbon")
+
+# Modifier masks and virtual key codes from HIToolbox Events.h.
+SHIFT = 0x0200
+OPTION = 0x0800
+SPACE = 49
+ESCAPE = 53
+
+
+def _code(name: bytes) -> int:
+    return int.from_bytes(name, "big")
+
+
+_KEYBOARD = _code(b"keyb")
+_PRESSED, _RELEASED = 5, 6
+_DIRECT_OBJECT = _code(b"----")
+_HOTKEY_ID_TYPE = _code(b"hkid")
+_SIGNATURE = _code(b"Skaz")
+_NOT_HANDLED = -9874
+_HOTKEY_TAKEN = -9878
+
+
+class _EventTypeSpec(ctypes.Structure):
+    _fields_ = [("cls", ctypes.c_uint32), ("kind", ctypes.c_uint32)]
+
+
+class _HotKeyID(ctypes.Structure):
+    _fields_ = [("signature", ctypes.c_uint32), ("id", ctypes.c_uint32)]
+
+
+_Handler = ctypes.CFUNCTYPE(
+    ctypes.c_int32, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p
+)
+
+_carbon.GetApplicationEventTarget.restype = ctypes.c_void_p
+_carbon.GetEventKind.argtypes = [ctypes.c_void_p]
+_carbon.GetEventKind.restype = ctypes.c_uint32
+_carbon.GetEventParameter.argtypes = [
+    ctypes.c_void_p,
+    ctypes.c_uint32,
+    ctypes.c_uint32,
+    ctypes.c_void_p,
+    ctypes.c_ulong,
+    ctypes.c_void_p,
+    ctypes.c_void_p,
+]
+_carbon.InstallEventHandler.argtypes = [
+    ctypes.c_void_p,
+    _Handler,
+    ctypes.c_ulong,
+    ctypes.POINTER(_EventTypeSpec),
+    ctypes.c_void_p,
+    ctypes.c_void_p,
+]
+_carbon.RegisterEventHotKey.argtypes = [
+    ctypes.c_uint32,
+    ctypes.c_uint32,
+    _HotKeyID,
+    ctypes.c_void_p,
+    ctypes.c_uint32,
+    ctypes.POINTER(ctypes.c_void_p),
+]
+_carbon.UnregisterEventHotKey.argtypes = [ctypes.c_void_p]
+
+Callback = Callable[[], None]
+_callbacks: dict[int, tuple[Callback, Callback]] = {}
+_ids = itertools.count(1)
+
+
+def _on_event(_call: int | None, event: int | None, _data: int | None) -> int:
+    key = _HotKeyID()
+    status = _carbon.GetEventParameter(
+        event,
+        _DIRECT_OBJECT,
+        _HOTKEY_ID_TYPE,
+        None,
+        ctypes.sizeof(key),
+        None,
+        ctypes.byref(key),
+    )
+    if status or key.signature != _SIGNATURE or key.id not in _callbacks:
+        return _NOT_HANDLED
+    on_press, on_release = _callbacks[key.id]
+    if _carbon.GetEventKind(event) == _PRESSED:
+        on_press()
+    else:
+        on_release()
+    return 0
+
+
+# Keep a reference: Carbon calls it for as long as the app runs.
+_handler = _Handler(_on_event)
+_installed = False
+
+
+def register(
+    key: int, modifiers: int, on_press: Callback, on_release: Callback
+) -> Callback:
+    """Register a global Hotkey and return a function that removes it."""
+    global _installed
+    target = _carbon.GetApplicationEventTarget()
+    if not _installed:
+        specs = (_EventTypeSpec * 2)(
+            _EventTypeSpec(_KEYBOARD, _PRESSED),
+            _EventTypeSpec(_KEYBOARD, _RELEASED),
+        )
+        if _carbon.InstallEventHandler(target, _handler, 2, specs, None, None):
+            raise OSError("Could not listen for hotkeys.")
+        _installed = True
+    hotkey_id = next(_ids)
+    ref = ctypes.c_void_p()
+    status = _carbon.RegisterEventHotKey(
+        key,
+        modifiers,
+        _HotKeyID(_SIGNATURE, hotkey_id),
+        target,
+        0,
+        ctypes.byref(ref),
+    )
+    if status == _HOTKEY_TAKEN:
+        raise OSError("Another app already uses this hotkey.")
+    if status:
+        raise OSError(f"Could not register the hotkey (error {status}).")
+    _callbacks[hotkey_id] = (on_press, on_release)
+
+    def unregister() -> None:
+        _carbon.UnregisterEventHotKey(ref)
+        del _callbacks[hotkey_id]
+
+    return unregister
