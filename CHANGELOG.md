@@ -7,6 +7,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follo
 
 ### Added
 
+- Benchmark: `skaz-bench record` and `skaz-bench run` compare Parakeet v3, Whisper large-v3-turbo and GigaAM v4 on your own voice.
+- Tests with pytest, run in CI.
 - Project docs: README in English and Russian, AGENTS.md, glossary, ADRs, contributing and security guides.
 - CI on macOS, Windows and Linux: ruff and mypy.
 - Issue forms, pull request template, CODEOWNERS and Dependabot.
