@@ -12,7 +12,7 @@ Skaz is an early prototype. Small, focused pull requests are the easiest to revi
 Run the check. CI runs the same steps on macOS, Windows and Linux.
 
 ```bash
-uv run ruff check && uv run ruff format --check && uv run mypy
+uv run ruff check && uv run ruff format --check && uv run mypy && uv run pytest
 ```
 
 To fix formatting, run `uv run ruff format`.

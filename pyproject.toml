@@ -10,15 +10,30 @@ authors = [
 requires-python = ">=3.12"
 dependencies = []
 
+[project.scripts]
+skaz-bench = "skaz.bench:main"
+
 [build-system]
 requires = ["uv_build>=0.13.8,<0.15.0"]
 build-backend = "uv_build"
 
 [dependency-groups]
+bench = [
+    "mlx-whisper>=0.4.3 ; platform_machine == 'arm64' and sys_platform == 'darwin'",
+    "numpy>=2.5.5",
+    "onnx-asr[cpu,hub]>=0.13.0",
+    "parakeet-mlx>=0.8.2 ; platform_machine == 'arm64' and sys_platform == 'darwin'",
+    "sounddevice>=0.5.6",
+]
 dev = [
     "mypy>=2.5.0",
+    "pytest>=9.2.0",
     "ruff>=0.17.8",
 ]
+
+[tool.uv]
+# The Benchmark is part of the default setup, so `uv run skaz-bench` works.
+default-groups = ["dev", "bench"]
 
 [tool.ruff]
 # PEP 8 line length.
@@ -28,6 +43,15 @@ line-length = 79
 # pycodestyle, pyflakes, isort, pep8-naming, pyupgrade, bugbear, bandit.
 select = ["E", "W", "F", "I", "N", "UP", "B", "S"]
 
+[tool.ruff.lint.per-file-ignores]
+# pytest uses plain assert.
+"tests/*" = ["S101"]
+
 [tool.mypy]
 strict = true
 files = ["src"]
+
+[[tool.mypy.overrides]]
+# No type hints; the MLX packages are installed on Apple Silicon only.
+module = ["mlx.*", "mlx_whisper", "parakeet_mlx.*", "sounddevice"]
+ignore_missing_imports = true

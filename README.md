@@ -41,6 +41,15 @@ You will be able to download local speech models and switch between them. The ca
 
 A benchmark on real voice samples will pick the default model. The app shows the languages of each model.
 
+You can run the benchmark on your own voice. It needs a Mac with Apple Silicon and about 4 GB of disk space for the models:
+
+```bash
+uv run skaz-bench record   # read 20 phrases aloud, then say anything you like
+uv run skaz-bench run      # compare the models, print a table of numbers
+```
+
+Recordings stay in `~/Skaz-samples` on your computer.
+
 Later, an optional cleanup step will let a small local language model remove filler words and fix punctuation. It only rewrites the text: it cannot run commands or go online.
 
 ## Roadmap
@@ -61,7 +70,7 @@ You need [uv](https://docs.astral.sh/uv/).
 git clone https://github.com/Kolya-cap/Skaz.git
 cd Skaz
 uv sync
-uv run ruff check && uv run ruff format --check && uv run mypy
+uv run ruff check && uv run ruff format --check && uv run mypy && uv run pytest
 ```
 
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to send changes.

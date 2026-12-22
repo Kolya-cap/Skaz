@@ -1,0 +1,82 @@
+# Phrases for the Benchmark. The id prefix is the group: mix, ru or en.
+# The text is what the Transcript should look like in a chat.
+
+[[phrase]]
+id = "mix-01"
+text = "Задеплой, пожалуйста, новую версию в prod после обеда."
+
+[[phrase]]
+id = "mix-02"
+text = "Я открыл pull request, посмотри его, когда будет время."
+
+[[phrase]]
+id = "mix-03"
+text = "У нас упал CI на ветке main, кажется, из-за тестов."
+
+[[phrase]]
+id = "mix-04"
+text = "Давай созвонимся в Teams в 15:30."
+
+[[phrase]]
+id = "mix-05"
+text = "Проверь логи в Grafana, там опять растёт latency."
+
+[[phrase]]
+id = "mix-06"
+text = "Нужно обновить Docker image и перезапустить pod в Kubernetes."
+
+[[phrase]]
+id = "mix-07"
+text = "Я закоммитил фикс, но ещё не запушил."
+
+[[phrase]]
+id = "mix-08"
+text = "Скинь мне ссылку на тикет в Jira, я посмотрю."
+
+[[phrase]]
+id = "ru-01"
+text = "Привет! Я сегодня немного задержусь, буду к десяти."
+
+[[phrase]]
+id = "ru-02"
+text = "Спасибо, всё получилось, можно закрывать задачу."
+
+[[phrase]]
+id = "ru-03"
+text = "Напомни, пожалуйста, во сколько завтра встреча с заказчиком?"
+
+[[phrase]]
+id = "ru-04"
+text = "Я не согласен с этим решением, давай обсудим его ещё раз."
+
+[[phrase]]
+id = "ru-05"
+text = "Купи по дороге хлеб, молоко и что-нибудь к чаю."
+
+[[phrase]]
+id = "ru-06"
+text = "Отправил документы, жду подтверждения от бухгалтерии."
+
+[[phrase]]
+id = "en-01"
+text = "Hi, could you take a look at my pull request today?"
+
+[[phrase]]
+id = "en-02"
+text = "The build failed again, I think it's a flaky test."
+
+[[phrase]]
+id = "en-03"
+text = "Let's move the meeting to Thursday at 3 pm."
+
+[[phrase]]
+id = "en-04"
+text = "I'll send you the summary after lunch."
+
+[[phrase]]
+id = "en-05"
+text = "Thanks for the quick fix, it works now."
+
+[[phrase]]
+id = "en-06"
+text = "Can we roll back the last release? Users report login errors."
