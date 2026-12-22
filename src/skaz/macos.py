@@ -1,8 +1,9 @@
-"""Global Hotkey on macOS through Carbon RegisterEventHotKey.
+"""macOS specifics: the global Hotkey and hiding the Dock icon.
 
-Carbon hotkeys need no Input Monitoring or Accessibility permission and
-report both press and release. The app's event loop delivers them on the
-main thread. Same approach as QHotkey and quickmachotkey.
+The Hotkey uses Carbon RegisterEventHotKey, like QHotkey and
+quickmachotkey. Carbon hotkeys need no Input Monitoring or Accessibility
+permission and report both press and release. The app's event loop
+delivers them on the main thread.
 """
 
 import ctypes
@@ -139,3 +140,24 @@ def register(
         del _callbacks[hotkey_id]
 
     return unregister
+
+
+def hide_dock_icon() -> None:
+    """Show the app only in the menu bar, as LSUIElement would."""
+    objc = ctypes.CDLL("/usr/lib/libobjc.dylib")
+    objc.objc_getClass.argtypes = [ctypes.c_char_p]
+    objc.objc_getClass.restype = ctypes.c_void_p
+    objc.sel_registerName.argtypes = [ctypes.c_char_p]
+    objc.sel_registerName.restype = ctypes.c_void_p
+    send = ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p)(
+        ("objc_msgSend", objc)
+    )
+    set_policy = ctypes.CFUNCTYPE(
+        ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_long
+    )(("objc_msgSend", objc))
+    app = send(
+        objc.objc_getClass(b"NSApplication"),
+        objc.sel_registerName(b"sharedApplication"),
+    )
+    accessory = 1  # NSApplicationActivationPolicyAccessory
+    set_policy(app, objc.sel_registerName(b"setActivationPolicy:"), accessory)
