@@ -9,10 +9,11 @@ import queue
 import signal
 import sys
 import threading
+import time
 
 import numpy as np
 import numpy.typing as npt
-from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QGuiApplication
 
 from skaz.dictation import Dictation
@@ -56,7 +57,7 @@ class Recorder:
 class Transcripts(QObject):
     """Hands Transcripts from the worker thread to the main thread."""
 
-    ready = Signal(str)
+    ready = Signal(str, float)
 
 
 def speech_model_path() -> str:
@@ -82,17 +83,21 @@ def transcribe_forever(jobs: "queue.Queue[Audio]", out: Transcripts) -> None:
     print("Ready.")
     while True:
         audio = jobs.get()
+        start = time.perf_counter()
         result = mlx_whisper.transcribe(audio, path_or_hf_repo=model)
-        out.ready.emit(str(result["text"]).strip())
+        seconds = time.perf_counter() - start
+        out.ready.emit(str(result["text"]).strip(), seconds)
 
 
-def copy_to_clipboard(text: str) -> None:
+def copy_to_clipboard(text: str, seconds: float) -> None:
     if not text:
         print("Nothing recognized.")
         return
     QGuiApplication.clipboard().setText(text)
     # Never print the Transcript itself (AGENTS.md).
-    print(f"Copied {len(text)} characters to the clipboard.")
+    print(
+        f"Copied {len(text)} characters in {seconds:.1f} s. Paste with Cmd+V."
+    )
 
 
 def main() -> None:
@@ -110,9 +115,13 @@ def main() -> None:
 
     # Network is used only to download the Speech model (ADR 0002).
     os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
-    # Let Ctrl+C in the terminal quit the Qt event loop.
-    signal.signal(signal.SIGINT, signal.SIG_DFL)
     app = QGuiApplication(sys.argv)
+    # Ctrl+C quits cleanly. Python handles signals only between Qt events,
+    # so a timer wakes it up.
+    signal.signal(signal.SIGINT, lambda *_: app.quit())
+    wake = QTimer()
+    wake.timeout.connect(lambda: None)
+    wake.start(200)
 
     transcripts = Transcripts()
     transcripts.ready.connect(
@@ -125,6 +134,7 @@ def main() -> None:
 
     recorder = Recorder()
     unregister_escape = None
+    finish_how = "release the keys" if hold else "press Option+Shift+Space"
 
     def start() -> None:
         nonlocal unregister_escape
@@ -133,7 +143,7 @@ def main() -> None:
         unregister_escape = hotkey.register(
             hotkey.ESCAPE, 0, dictation.escape, lambda: None
         )
-        print("Listening...")
+        print(f"Listening... To finish, {finish_how}. Esc cancels.")
 
     def finish() -> Audio:
         if unregister_escape:
@@ -150,7 +160,7 @@ def main() -> None:
 
     def cancel() -> None:
         finish()
-        print("Cancelled.")
+        print("Cancelled, nothing copied.")
 
     dictation = Dictation(hold, start, stop, cancel)
     hotkey.register(
@@ -159,6 +169,10 @@ def main() -> None:
         dictation.press,
         dictation.release,
     )
-    how = "hold it while you speak" if hold else "press again to stop"
-    print(f"Hotkey: Option+Shift+Space, {how}. Esc cancels. Ctrl+C quits.")
+    if hold:
+        print("Hold Option+Shift+Space while you speak, then release.")
+    else:
+        print("Press Option+Shift+Space, speak, then press it again.")
+    print("The text goes to the clipboard. Ctrl+C quits Skaz.")
     app.exec()
+    print("Bye.")
