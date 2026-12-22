@@ -9,6 +9,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follo
 
 - Dictation for macOS: `uv run skaz` records while you toggle or hold Option+Shift+Space, transcribes with Whisper large-v3-turbo and copies the Transcript to the clipboard. Esc cancels.
 - Menu bar icon with Mode (Toggle or Hold) and Language (detect automatically, Russian, English). The choice is kept between launches. No Dock icon.
+- Widget: a small panel at the top of the screen during a Dictation. It shows level bars, a timer and the microphone, then "Transcribing…" and "✓ Copied". Click it to stop, drag it to move it; Skaz remembers where.
 - The menu and the terminal show which microphone records, following the system setting while Skaz runs.
 
 ### Fixed

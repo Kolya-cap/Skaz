@@ -1,4 +1,5 @@
-"""macOS specifics: the global Hotkey and hiding the Dock icon.
+"""macOS specifics: the global Hotkey, hiding the Dock icon and keeping the
+Widget on every Space.
 
 The Hotkey uses Carbon RegisterEventHotKey, like QHotkey and
 quickmachotkey. Carbon hotkeys need no Input Monitoring or Accessibility
@@ -142,22 +143,34 @@ def register(
     return unregister
 
 
+_objc = ctypes.CDLL("/usr/lib/libobjc.dylib")
+_objc.objc_getClass.argtypes = [ctypes.c_char_p]
+_objc.objc_getClass.restype = ctypes.c_void_p
+_objc.sel_registerName.argtypes = [ctypes.c_char_p]
+_objc.sel_registerName.restype = ctypes.c_void_p
+# objc_msgSend, typed for the two call shapes used here.
+_send = ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p)(
+    ("objc_msgSend", _objc)
+)
+_send_int = ctypes.CFUNCTYPE(
+    ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_ulong
+)(("objc_msgSend", _objc))
+
+
+def _sel(name: str) -> int:
+    return int(_objc.sel_registerName(name.encode()))
+
+
 def hide_dock_icon() -> None:
     """Show the app only in the menu bar, as LSUIElement would."""
-    objc = ctypes.CDLL("/usr/lib/libobjc.dylib")
-    objc.objc_getClass.argtypes = [ctypes.c_char_p]
-    objc.objc_getClass.restype = ctypes.c_void_p
-    objc.sel_registerName.argtypes = [ctypes.c_char_p]
-    objc.sel_registerName.restype = ctypes.c_void_p
-    send = ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p)(
-        ("objc_msgSend", objc)
-    )
-    set_policy = ctypes.CFUNCTYPE(
-        ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_long
-    )(("objc_msgSend", objc))
-    app = send(
-        objc.objc_getClass(b"NSApplication"),
-        objc.sel_registerName(b"sharedApplication"),
-    )
+    nsapp = _objc.objc_getClass(b"NSApplication")
+    app = _send(nsapp, _sel("sharedApplication"))
     accessory = 1  # NSApplicationActivationPolicyAccessory
-    set_policy(app, objc.sel_registerName(b"setActivationPolicy:"), accessory)
+    _send_int(app, _sel("setActivationPolicy:"), accessory)
+
+
+def show_on_all_spaces(view: int) -> None:
+    """Keep a Qt window on every Space and over full-screen apps."""
+    window = _send(view, _sel("window"))
+    # CanJoinAllSpaces | FullScreenAuxiliary
+    _send_int(window, _sel("setCollectionBehavior:"), 1 | 1 << 8)
