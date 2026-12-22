@@ -19,7 +19,7 @@ from PySide6.QtCore import QObject, QPointF, QSettings, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QActionGroup, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
-from skaz.dictation import Dictation
+from skaz.dictation import Dictation, is_silent
 
 SAMPLE_RATE = 16_000
 SPEECH_MODEL = "mlx-community/whisper-large-v3-turbo"
@@ -221,6 +221,9 @@ def main() -> None:
         audio = finish()
         if len(audio) < MIN_SECONDS * SAMPLE_RATE:
             print("Too short, nothing to transcribe.")
+            return
+        if is_silent(audio):
+            print("Heard only silence, nothing copied.")
             return
         print(f"Transcribing {len(audio) / SAMPLE_RATE:.1f} s...")
         pending += 1
