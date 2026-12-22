@@ -8,9 +8,16 @@ authors = [
     { name = "Nikolai", email = "178821851+Kolya-cap@users.noreply.github.com" }
 ]
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "huggingface-hub>=2.8.0",
+    "mlx-whisper>=0.4.3 ; platform_machine == 'arm64' and sys_platform == 'darwin'",
+    "numpy>=2.5.5",
+    "pyside6-essentials>=6.12.1",
+    "sounddevice>=0.5.6",
+]
 
 [project.scripts]
+skaz = "skaz.app:main"
 skaz-bench = "skaz.bench:main"
 
 [build-system]

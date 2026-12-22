@@ -7,6 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follo
 
 ### Added
 
+- Dictation prototype for macOS: `uv run skaz` records while you toggle or hold Option+Shift+Space, transcribes with Whisper large-v3-turbo and copies the Transcript to the clipboard. Esc cancels.
 - Benchmark: `skaz-bench record` and `skaz-bench run` compare Parakeet v3, Whisper large-v3-turbo and GigaAM v4 on your own voice.
 - Tests with pytest, run in CI.
 - Project docs: README in English and Russian, AGENTS.md, glossary, ADRs, contributing and security guides.

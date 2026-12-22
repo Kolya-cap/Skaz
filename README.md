@@ -7,7 +7,7 @@
 
 Local voice dictation. Press a hotkey, speak, and the text lands on your clipboard, ready to paste into any chat. Your speech is recognized on your own computer and never leaves it.
 
-> **Status: early prototype.** There is nothing to install yet. See the roadmap below.
+> **Status: early prototype.** On a Mac with Apple Silicon you can try dictation from the terminal, see [For developers](#for-developers). There is no app to install yet.
 
 ## How it will work
 
@@ -54,9 +54,9 @@ Later, an optional cleanup step will let a small local language model remove fil
 
 ## Roadmap
 
-1. Repository and docs (now)
-2. Benchmark of speech models
-3. macOS app: menu bar, hotkey, widget, clipboard
+1. Repository and docs (done)
+2. Benchmark of speech models (done: Whisper large-v3-turbo is the default)
+3. macOS app: menu bar, hotkey, widget, clipboard (now)
 4. Model downloads, history, stats, live text
 5. Cleanup with a local language model
 6. macOS app bundle for testers
@@ -72,6 +72,15 @@ cd Skaz
 uv sync
 uv run ruff check && uv run ruff format --check && uv run mypy && uv run pytest
 ```
+
+Try dictation on a Mac with Apple Silicon. It runs in the terminal until the menu bar app is ready:
+
+```bash
+uv run skaz          # Option+Shift+Space to start, again to stop
+uv run skaz --hold   # hold Option+Shift+Space while you speak
+```
+
+The text goes to the clipboard. The terminal shows only how many characters were copied, never the text.
 
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to send changes.
 - [AGENTS.md](AGENTS.md): rules for AI coding agents. Useful for humans too.
