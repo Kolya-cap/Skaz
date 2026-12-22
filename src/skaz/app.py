@@ -31,17 +31,33 @@ Audio = npt.NDArray[np.float32]
 Job = tuple[Audio, str]
 
 
+def current_microphone() -> str:
+    """Name of the system's input device, re-read on every call."""
+    import sounddevice as sd
+
+    # PortAudio lists devices once at start. Re-reading (5 ms) follows the
+    # microphone the user picked in system settings since then.
+    sd._terminate()
+    sd._initialize()
+    try:
+        return str(sd.query_devices(kind="input")["name"])
+    except (sd.PortAudioError, ValueError):
+        return "no microphone found"
+
+
 class Recorder:
     """Captures the microphone between start() and stop()."""
 
     def __init__(self) -> None:
         self._chunks: list[Audio] = []
         self._stream: object = None
+        self.microphone = ""
 
     def start(self) -> None:
         import sounddevice as sd
 
         self._chunks = []
+        self.microphone = current_microphone()
         stream = sd.InputStream(
             samplerate=SAMPLE_RATE,
             channels=1,
@@ -207,7 +223,7 @@ def main() -> None:
             macos.ESCAPE, 0, dictation.escape, lambda: None
         )
         show_state()
-        print("Listening...")
+        print(f"Listening on {recorder.microphone}...")
 
     def finish() -> Audio:
         if unregister_escape:
@@ -223,7 +239,8 @@ def main() -> None:
             print("Too short, nothing to transcribe.")
             return
         if is_silent(audio):
-            print("Heard only silence, nothing copied.")
+            print(f"Heard only silence from {recorder.microphone}.")
+            print("Is it muted? Nothing copied.")
             return
         print(f"Transcribing {len(audio) / SAMPLE_RATE:.1f} s...")
         pending += 1
@@ -253,6 +270,18 @@ def main() -> None:
 
     menu = QMenu()
     menu.addAction("Option+Shift+Space to dictate").setEnabled(False)
+    microphone = menu.addAction("")
+    microphone.setEnabled(False)
+
+    def show_microphone() -> None:
+        # Re-reading devices during a Recording would stop it.
+        name = recorder.microphone
+        if not dictation.recording:
+            name = current_microphone()
+        microphone.setText(f"Microphone: {name}")
+
+    show_microphone()
+    menu.aboutToShow.connect(show_microphone)
     menu.addSeparator()
     add_choice(menu, "Mode", MODES, hold, pick_mode)
     add_choice(menu, "Language", LANGUAGES, language, pick_language)
