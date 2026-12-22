@@ -22,6 +22,8 @@ import numpy.typing as npt
 SAMPLES_DIR = Path.home() / "Skaz-samples"
 SAMPLE_RATE = 16_000
 GROUPS = ("mix", "ru", "en", "free")
+# Marks a free-speech text the owner has not checked yet.
+DRAFT = "FIX: "
 
 Audio = npt.NDArray[np.float32]
 Transcribe = Callable[[Audio], str]
@@ -33,8 +35,19 @@ def load_phrases() -> dict[str, str]:
 
 
 def normalize(text: str) -> list[str]:
-    text = text.lower().replace("ё", "е")
-    return re.sub(r"[^\w\s]", " ", text).split()
+    text = text.lower().replace("ё", "е").replace("’", "'")
+    # Models write these both ways: "I'll" == "I will".
+    for short, full in (
+        ("it's", "it is"),
+        ("that's", "that is"),
+        ("'ll", " will"),
+        ("'re", " are"),
+        ("'ve", " have"),
+        ("'m", " am"),
+    ):
+        text = text.replace(short, full)
+    # Drop punctuation without splitting words: "p.m." == "pm".
+    return re.sub(r"[^\w\s]", "", text).split()
 
 
 def word_errors(reference: str, hypothesis: str) -> tuple[int, int]:
@@ -80,7 +93,10 @@ def record_clip() -> npt.NDArray[np.int16]:
 
 
 def record() -> None:
+    import sounddevice as sd
+
     SAMPLES_DIR.mkdir(exist_ok=True)
+    print(f"Microphone: {sd.query_devices(kind='input')['name']}")
     print(f"Samples go to {SAMPLES_DIR}. Delete a file to record it again.")
     for sample_id, text in load_phrases().items():
         path = SAMPLES_DIR / f"{sample_id}.wav"
@@ -147,6 +163,8 @@ def references() -> dict[str, str | None]:
     for wav in sorted(SAMPLES_DIR.glob("*.wav")):
         txt = wav.with_suffix(".txt")
         free_text = txt.read_text("utf-8").strip() if txt.exists() else ""
+        if free_text.startswith(DRAFT):
+            free_text = ""
         refs[wav.stem] = phrases.get(wav.stem) or free_text or None
     return refs
 
@@ -214,8 +232,11 @@ def write_texts(
         lines.append("")
         if ref is None:
             txt = SAMPLES_DIR / f"{sample_id}.txt"
-            txt.write_text(texts[best][sample_id] + "\n", "utf-8")
-            print(f"\nFix the text in {txt}, then run again.")
+            # Never overwrite a text the owner may have started fixing.
+            if not txt.exists():
+                draft = DRAFT + texts[best][sample_id] + "\n"
+                txt.write_text(draft, "utf-8")
+            print(f"\nCorrect {txt} and delete '{DRAFT}', then run again.")
     out = SAMPLES_DIR / "results.md"
     out.write_text("\n".join(lines), "utf-8")
     print(f"\nAll texts side by side: {out}")
