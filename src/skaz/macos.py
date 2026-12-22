@@ -1,5 +1,5 @@
-"""macOS specifics: the global Hotkey, hiding the Dock icon and keeping the
-Widget on every Space.
+"""macOS specifics: the global Hotkey, a menu-bar-only app that never takes
+focus, and the Widget as an overlay on every Space.
 
 The Hotkey uses Carbon RegisterEventHotKey, like QHotkey and
 quickmachotkey. Carbon hotkeys need no Input Monitoring or Accessibility
@@ -9,6 +9,7 @@ delivers them on the main thread.
 
 import ctypes
 import itertools
+import os
 from collections.abc import Callable
 
 _carbon = ctypes.CDLL("/System/Library/Frameworks/Carbon.framework/Carbon")
@@ -148,29 +149,40 @@ _objc.objc_getClass.argtypes = [ctypes.c_char_p]
 _objc.objc_getClass.restype = ctypes.c_void_p
 _objc.sel_registerName.argtypes = [ctypes.c_char_p]
 _objc.sel_registerName.restype = ctypes.c_void_p
-# objc_msgSend, typed for the two call shapes used here.
+# objc_msgSend, typed for the call shapes used here.
 _send = ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p)(
     ("objc_msgSend", _objc)
 )
 _send_int = ctypes.CFUNCTYPE(
     ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_ulong
 )(("objc_msgSend", _objc))
+_get_int = ctypes.CFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p, ctypes.c_void_p)(
+    ("objc_msgSend", _objc)
+)
 
 
 def _sel(name: str) -> int:
     return int(_objc.sel_registerName(name.encode()))
 
 
-def hide_dock_icon() -> None:
-    """Show the app only in the menu bar, as LSUIElement would."""
+def prepare_app() -> None:
+    """Call before Qt starts: a menu-bar-only app that never takes focus
+    from the app the user is typing in."""
+    # Qt activates the whole app when it raises a window, and it raises
+    # every Tool window it shows.
+    os.environ["QT_MAC_SET_RAISE_PROCESS"] = "0"
     nsapp = _objc.objc_getClass(b"NSApplication")
     app = _send(nsapp, _sel("sharedApplication"))
     accessory = 1  # NSApplicationActivationPolicyAccessory
     _send_int(app, _sel("setActivationPolicy:"), accessory)
 
 
-def show_on_all_spaces(view: int) -> None:
-    """Keep a Qt window on every Space and over full-screen apps."""
+def make_overlay(view: int) -> None:
+    """Turn a Qt Tool window into a panel that does not activate Skaz and
+    shows on every Space, also over full-screen apps."""
     window = _send(view, _sel("window"))
+    nonactivating = 1 << 7  # NSWindowStyleMaskNonactivatingPanel
+    mask = _get_int(window, _sel("styleMask"))
+    _send_int(window, _sel("setStyleMask:"), mask | nonactivating)
     # CanJoinAllSpaces | FullScreenAuxiliary
     _send_int(window, _sel("setCollectionBehavior:"), 1 | 1 << 8)

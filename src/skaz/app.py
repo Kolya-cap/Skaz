@@ -175,8 +175,7 @@ def main() -> None:
 
     # Network is used only to download the Speech model (ADR 0002).
     os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
-    # Before Qt starts: otherwise the launch takes focus from the user's app.
-    macos.hide_dock_icon()
+    macos.prepare_app()
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
     # Ctrl+C quits cleanly. Python handles signals only between Qt events,
@@ -228,7 +227,7 @@ def main() -> None:
     widget = Widget(
         lambda: recorder.level, lambda: dictation.click(), settings
     )
-    macos.show_on_all_spaces(int(widget.winId()))
+    macos.make_overlay(int(widget.winId()))
     unregister_escape = None
 
     def start() -> None:
