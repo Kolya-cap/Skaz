@@ -52,3 +52,9 @@ class Dictation:
         if self.recording:
             self.recording = False
             self._cancel()
+
+    def click(self) -> None:
+        """The Widget was clicked: stop in either mode."""
+        if self.recording:
+            self.recording = False
+            self._stop()

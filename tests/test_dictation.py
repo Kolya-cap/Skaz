@@ -60,3 +60,12 @@ def test_escape_cancels_only_while_recording() -> None:
     dictation.escape()
     dictation.press()
     assert calls == ["start", "cancel", "start"]
+
+
+def test_click_stops_in_hold_mode_and_release_does_nothing_after() -> None:
+    dictation, calls = make(hold=True)
+    dictation.click()
+    dictation.press()
+    dictation.click()
+    dictation.release()
+    assert calls == ["start", "stop"]

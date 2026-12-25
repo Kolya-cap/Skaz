@@ -1,6 +1,6 @@
 """Skaz: press the Hotkey, speak, get the Transcript on the clipboard.
 
-Lives in the menu bar. The Widget comes next.
+Lives in the menu bar and shows the Widget during a Dictation.
 """
 
 import argparse
@@ -20,6 +20,7 @@ from PySide6.QtGui import QAction, QActionGroup, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
 from skaz.dictation import Dictation, is_silent
+from skaz.widget import Widget
 
 SAMPLE_RATE = 16_000
 SPEECH_MODEL = "mlx-community/whisper-large-v3-turbo"
@@ -52,17 +53,23 @@ class Recorder:
         self._chunks: list[Audio] = []
         self._stream: object = None
         self.microphone = ""
+        self.level = 0.0  # loudness of the latest audio block, RMS
+
+    def _capture(self, data: Audio, *_: object) -> None:
+        self._chunks.append(data[:, 0].copy())
+        self.level = float(np.sqrt((data**2).mean()))
 
     def start(self) -> None:
         import sounddevice as sd
 
         self._chunks = []
+        self.level = 0.0
         self.microphone = current_microphone()
         stream = sd.InputStream(
             samplerate=SAMPLE_RATE,
             channels=1,
             dtype="float32",
-            callback=lambda data, *_: self._chunks.append(data[:, 0].copy()),
+            callback=self._capture,
         )
         stream.start()
         self._stream = stream
@@ -168,9 +175,9 @@ def main() -> None:
 
     # Network is used only to download the Speech model (ADR 0002).
     os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
+    macos.prepare_app()
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
-    macos.hide_dock_icon()
     # Ctrl+C quits cleanly. Python handles signals only between Qt events,
     # so a timer wakes it up.
     signal.signal(signal.SIGINT, lambda *_: app.quit())
@@ -203,16 +210,24 @@ def main() -> None:
         show_state()
         if not text:
             print("Nothing recognized.")
+            if not dictation.recording:
+                widget.flash("Nothing recognized")
             return
         QApplication.clipboard().setText(text)
         # Never print the Transcript itself (AGENTS.md).
         print(f"Copied {len(text)} characters in {seconds:.1f} s.")
+        if not dictation.recording:
+            widget.flash("✓ Copied", "Paste with Cmd+V")
 
     transcripts.ready.connect(
         copy_to_clipboard, Qt.ConnectionType.QueuedConnection
     )
 
     recorder = Recorder()
+    widget = Widget(
+        lambda: recorder.level, lambda: dictation.click(), settings
+    )
+    macos.make_overlay(int(widget.winId()))
     unregister_escape = None
 
     def start() -> None:
@@ -223,6 +238,7 @@ def main() -> None:
             macos.ESCAPE, 0, dictation.escape, lambda: None
         )
         show_state()
+        widget.recording(recorder.microphone)
         print(f"Listening on {recorder.microphone}...")
 
     def finish() -> Audio:
@@ -237,19 +253,25 @@ def main() -> None:
         audio = finish()
         if len(audio) < MIN_SECONDS * SAMPLE_RATE:
             print("Too short, nothing to transcribe.")
+            widget.flash("Too short")
             return
         if is_silent(audio):
             print(f"Heard only silence from {recorder.microphone}.")
             print("Is it muted? Nothing copied.")
+            widget.flash(
+                "Heard only silence", f"Is {recorder.microphone} muted?"
+            )
             return
         print(f"Transcribing {len(audio) / SAMPLE_RATE:.1f} s...")
         pending += 1
         show_state()
+        widget.busy("Transcribing…")
         jobs.put((audio, language))
 
     def cancel() -> None:
         finish()
         print("Cancelled, nothing copied.")
+        widget.flash("Cancelled")
 
     dictation = Dictation(hold, start, stop, cancel)
     macos.register(
