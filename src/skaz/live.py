@@ -1,7 +1,8 @@
 """Live text: what the user has said so far, shown while they speak.
 
-Whisper cannot stream, so the current phrase is transcribed again and
-again from its start. At a pause the phrase is fixed and a new one begins.
+LiveText is for models that cannot stream: the current phrase is
+transcribed again and again from its start. At a pause the phrase is fixed
+and a new one begins. StreamText is for models that can.
 """
 
 from collections.abc import Callable
@@ -35,14 +36,15 @@ def phrase_end(audio: Audio) -> int:
 class LiveText:
     """The text of one Dictation while it is still being recorded."""
 
-    def __init__(self) -> None:
+    def __init__(self, transcribe: Callable[[Audio], str]) -> None:
+        self._transcribe = transcribe
         self.steady = ""  # fixed phrases and words two tries agree on
         self.draft = ""  # the newest words, which may still change
         self._fixed: list[str] = []
         self._start = 0
         self._last: list[str] = []
 
-    def update(self, audio: Audio, transcribe: Callable[[Audio], str]) -> None:
+    def update(self, audio: Audio) -> None:
         """Take in the whole Recording so far."""
         rest = audio[self._start :]
         if is_silent(rest):
@@ -56,12 +58,12 @@ class LiveText:
         rest = rest[lead:]
         end = phrase_end(rest)
         if end:
-            self._fixed.append(transcribe(rest[:end]))
+            self._fixed.append(self._transcribe(rest[:end]))
             self._start += end
             self._last = []
             self._show([], 0)
         elif len(rest) >= FIRST:
-            words = transcribe(rest).split()
+            words = self._transcribe(rest).split()
             agreed = 0
             for old, new in zip(self._last, words, strict=False):
                 if old != new:
@@ -73,3 +75,17 @@ class LiveText:
     def _show(self, words: list[str], agreed: int) -> None:
         self.steady = " ".join([*self._fixed, *words[:agreed]])
         self.draft = " ".join(words[agreed:])
+
+
+class StreamText:
+    """Live text from a streaming model. Shown words never change."""
+
+    def __init__(self, feed: Callable[[Audio], str | None]) -> None:
+        self.steady = self.draft = ""
+        self._feed = feed
+        self._done = 0
+
+    def update(self, audio: Audio) -> None:
+        """Take in the whole Recording so far."""
+        new, self._done = audio[self._done :], len(audio)
+        self.steady += self._feed(new) or ""

@@ -1,7 +1,7 @@
 import numpy as np
 
 from skaz.dictation import Audio
-from skaz.live import LONGEST, RATE, LiveText, phrase_end
+from skaz.live import LONGEST, RATE, LiveText, StreamText, phrase_end
 
 
 def speech(seconds: float, level: float = 0.1) -> Audio:
@@ -28,36 +28,51 @@ def test_endless_speech_is_cut_at_its_quietest_moment() -> None:
 
 
 def test_words_two_tries_agree_on_become_steady() -> None:
-    live = LiveText()
-    live.update(speech(1.5), lambda _: "deploy it two")
+    tries = iter(["deploy it two", "deploy it to prod"])
+    live = LiveText(lambda _: next(tries))
+    live.update(speech(1.5))
     assert (live.steady, live.draft) == ("", "deploy it two")
-    live.update(speech(2), lambda _: "deploy it to prod")
+    live.update(speech(2))
     assert (live.steady, live.draft) == ("deploy it", "to prod")
 
 
 def test_a_fixed_phrase_is_kept_and_not_transcribed_again() -> None:
-    live = LiveText()
-    first = np.concatenate([speech(2), silence(1)])
-    live.update(first, lambda _: "First phrase.")
-    assert (live.steady, live.draft) == ("First phrase.", "")
     heard: list[int] = []
 
-    def second(audio: Audio) -> str:
+    def transcribe(audio: Audio) -> str:
         heard.append(len(audio))
-        return "Second"
+        return "First phrase." if len(heard) == 1 else "Second"
 
-    live.update(np.concatenate([first, speech(1.5)]), second)
+    live = LiveText(transcribe)
+    first = np.concatenate([speech(2), silence(1)])
+    live.update(first)
+    assert (live.steady, live.draft) == ("First phrase.", "")
+    live.update(np.concatenate([first, speech(1.5)]))
     assert (live.steady, live.draft) == ("First phrase.", "Second")
-    assert heard[0] < 2 * RATE
+    assert heard[1] < 2 * RATE
 
 
 def test_silence_is_never_transcribed() -> None:
-    live = LiveText()
-    live.update(silence(5), lambda _: "Thank you.")
+    live = LiveText(lambda _: "Thank you.")
+    live.update(silence(5))
     assert live.steady == live.draft == ""
 
 
 def test_silence_before_a_phrase_does_not_count_as_speech() -> None:
-    live = LiveText()
-    live.update(np.concatenate([silence(2), speech(1)]), lambda _: "Thanks.")
+    live = LiveText(lambda _: "Thanks.")
+    live.update(np.concatenate([silence(2), speech(1)]))
     assert live.steady == live.draft == ""
+
+
+def test_a_stream_gets_only_the_new_audio() -> None:
+    heard: list[int] = []
+
+    def feed(audio: Audio) -> str:
+        heard.append(len(audio))
+        return " word"
+
+    live = StreamText(feed)
+    live.update(speech(1))
+    live.update(speech(1.5))
+    assert heard == [RATE, RATE // 2]
+    assert live.steady == " word word"

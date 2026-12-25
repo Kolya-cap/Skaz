@@ -21,8 +21,8 @@ Skaz lives in the menu bar. From there you pick the speech model and language, c
 
 ## Privacy
 
-- Audio and text stay on your computer. Skaz goes online only to download the speech models you choose.
-- History keeps your last 10 texts so you can copy one again. It lives in a file only you can read, in `~/Library/Application Support/Skaz`. Turn it off or clear it in the menu.
+- Audio and text stay on your computer. Skaz goes online only to download speech models: the default one on first launch, others when you click Download.
+- History keeps your last 10 texts so you can copy one again. It lives in a file only you can read, in `~/Library/Application Support/Skaz`. Clear it in the menu or turn it off in Settings.
 - No telemetry, analytics or crash reporting. Stats are plain numbers stored on your computer, and they never contain your text.
 - Why we decided this: [ADR 0002](docs/adr/0002-nothing-leaves-the-computer.md).
 
@@ -32,17 +32,15 @@ macOS on Apple Silicon comes first. Windows and Linux follow later.
 
 ## Speech models
 
-You will be able to download local speech models and switch between them. The candidates:
+Pick a model in Settings: download it, switch to it, delete it. Only one is loaded at a time.
 
-| Model | Expected strength |
-|---|---|
-| NVIDIA Parakeet TDT 0.6B v3 | Speed. 25 European languages, detects the language by itself |
-| OpenAI Whisper large-v3-turbo | Russian mixed with English terms. About 99 languages |
-| Sber GigaAM | Russian |
+| Model | Good at | Languages | Download |
+|---|---|---|---|
+| OpenAI Whisper large-v3-turbo (default) | Accuracy, English terms in Russian speech | About 99 | 1.6 GB |
+| Sber GigaAM v4 | Live text word by word, speed | Russian, English | 0.5 GB |
+| NVIDIA Parakeet TDT 0.6B v3 | Speed, many languages | 25, with Greek and Slovak | 2.5 GB |
 
-A benchmark on real voice samples will pick the default model. The app shows the languages of each model.
-
-You can run the benchmark on your own voice. It needs a Mac with Apple Silicon and about 4 GB of disk space for the models:
+You can run the benchmark on your own voice. It needs a Mac with Apple Silicon and about 5 GB of disk space for the models:
 
 ```bash
 uv run skaz-bench record   # read 20 phrases aloud, then say anything you like
@@ -98,4 +96,4 @@ Run only one Skaz at a time. The terminal and the log show only how many charact
 
 ## License
 
-[MIT](LICENSE). Speech models are downloaded separately and come with their own licenses.
+[MIT](LICENSE). Speech models are downloaded separately under their own licenses: Whisper by OpenAI (MIT), GigaAM by Sber (MIT), [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) by NVIDIA (CC-BY-4.0).

@@ -7,8 +7,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follo
 
 ### Added
 
+- Model catalog in Settings: download, switch and delete Whisper large-v3-turbo, GigaAM v4 and Parakeet v3. GigaAM shows Live text word by word.
 - Live text: the Widget shows what you have said so far while you speak. Dimmed words may still change. The clipboard still gets one full Transcription at the end. Turn it off in the menu.
-- History: the last 10 Transcripts in the menu; click one to copy it again. Kept in a file only the user can read; Keep History turns it off, Clear History deletes it.
+- History: the last 10 Transcripts in the menu; click one to copy it again. Kept in a file only the user can read; Settings turn it off, Clear History deletes it.
 - Dictation for macOS: `uv run skaz` records while you toggle or hold Option+Shift+Space, transcribes with Whisper large-v3-turbo and copies the Transcript to the clipboard. Esc cancels.
 - Menu bar icon with Mode (Toggle or Hold) and Language (detect automatically, Russian, English). The choice is kept between launches. No Dock icon.
 - Widget: a small panel at the top of the screen during a Dictation. It shows level bars, a timer and the microphone, then "Transcribing…" and "✓ Copied". Click it to stop, drag it to move it; Skaz remembers where.
@@ -19,6 +20,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follo
 
 ### Changed
 
+- The Benchmark runs the same engines as the app and needs no extra packages. ONNX Runtime is no longer installed.
 - PyTorch is no longer installed: Skaz never used it. The development setup shrinks from about 1.7 GB to 1.1 GB.
 
 ### Fixed
