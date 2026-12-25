@@ -11,6 +11,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follo
 - Menu bar icon with Mode (Toggle or Hold) and Language (detect automatically, Russian, English). The choice is kept between launches. No Dock icon.
 - Widget: a small panel at the top of the screen during a Dictation. It shows level bars, a timer and the microphone, then "Transcribing…" and "✓ Copied". Click it to stop, drag it to move it; Skaz remembers where.
 - The menu and the terminal show which microphone records, following the system setting while Skaz runs.
+- Settings window with your own hotkey: click the field and press the new keys. It needs ⌃, ⌥ or ⌘; Skaz says if another app already uses the keys.
 - Microphone menu: pick a microphone for Skaz only, or keep the system default. If the chosen one is not connected, Skaz uses the default.
 
 ### Fixed

@@ -15,10 +15,26 @@ from collections.abc import Callable
 _carbon = ctypes.CDLL("/System/Library/Frameworks/Carbon.framework/Carbon")
 
 # Modifier masks and virtual key codes from HIToolbox Events.h.
+COMMAND = 0x0100
 SHIFT = 0x0200
 OPTION = 0x0800
+CONTROL = 0x1000
 SPACE = 49
 ESCAPE = 53
+
+# Qt modifier flags. On macOS Qt reports Command as ControlModifier and
+# Control as MetaModifier.
+_QT_MODIFIERS = {
+    0x02000000: SHIFT,
+    0x04000000: COMMAND,
+    0x08000000: OPTION,
+    0x10000000: CONTROL,
+}
+
+
+def modifiers_from_qt(flags: int) -> int:
+    """Carbon modifier mask for Qt keyboard modifier flags."""
+    return sum(mask for qt, mask in _QT_MODIFIERS.items() if flags & qt)
 
 
 def _code(name: bytes) -> int:
@@ -186,3 +202,10 @@ def make_overlay(view: int) -> None:
     _send_int(window, _sel("setStyleMask:"), mask | nonactivating)
     # CanJoinAllSpaces | FullScreenAuxiliary
     _send_int(window, _sel("setCollectionBehavior:"), 1 | 1 << 8)
+
+
+def activate() -> None:
+    """Bring Skaz to the front, for a window the user types into."""
+    nsapp = _objc.objc_getClass(b"NSApplication")
+    app = _send(nsapp, _sel("sharedApplication"))
+    _send_int(app, _sel("activateIgnoringOtherApps:"), 1)

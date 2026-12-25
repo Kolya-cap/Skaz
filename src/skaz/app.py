@@ -20,6 +20,7 @@ from PySide6.QtGui import QAction, QActionGroup, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
 from skaz.dictation import Dictation, is_silent
+from skaz.settings_window import SettingsWindow
 from skaz.widget import Widget
 
 SAMPLE_RATE = 16_000
@@ -208,6 +209,13 @@ def main() -> None:
     hold = bool(settings.value("hold", False, type=bool))
     language = str(settings.value("language", ""))
     microphone = str(settings.value("microphone", ""))
+    hotkey = (
+        int(str(settings.value("hotkey_key", macos.SPACE))),
+        int(
+            str(settings.value("hotkey_modifiers", macos.OPTION | macos.SHIFT))
+        ),
+        str(settings.value("hotkey_label", "⌥⇧Space")),
+    )
 
     icons = {s: draw_icon(s) for s in ("idle", "recording", "transcribing")}
     tray = QSystemTrayIcon(icons["idle"])
@@ -296,12 +304,55 @@ def main() -> None:
         widget.flash("Cancelled")
 
     dictation = Dictation(hold, start, stop, cancel)
-    macos.register(
-        macos.SPACE,
-        macos.OPTION | macos.SHIFT,
-        dictation.press,
-        dictation.release,
+    unregister_hotkey: Callable[[], None] | None = None
+
+    def register_hotkey(key: int, modifiers: int) -> str:
+        nonlocal unregister_hotkey
+        try:
+            unregister_hotkey = macos.register(
+                key, modifiers, dictation.press, dictation.release
+            )
+        except OSError as error:
+            return str(error)
+        return ""
+
+    def pause_hotkey() -> None:
+        nonlocal unregister_hotkey
+        if unregister_hotkey:
+            unregister_hotkey()
+            unregister_hotkey = None
+
+    def resume_hotkey() -> None:
+        if unregister_hotkey is None:
+            register_hotkey(hotkey[0], hotkey[1])
+
+    def apply_hotkey(key: int, qt_modifiers: int, label: str) -> str:
+        nonlocal hotkey
+        pause_hotkey()
+        modifiers = macos.modifiers_from_qt(qt_modifiers)
+        error = register_hotkey(key, modifiers)
+        if error:
+            register_hotkey(hotkey[0], hotkey[1])
+            return error
+        hotkey = (key, modifiers, label)
+        settings.setValue("hotkey_key", key)
+        settings.setValue("hotkey_modifiers", modifiers)
+        settings.setValue("hotkey_label", label)
+        hint.setText(f"{label} to dictate")
+        return ""
+
+    error = register_hotkey(hotkey[0], hotkey[1])
+    if error:
+        raise SystemExit(f"{hotkey[2]}: {error} Quit the other Skaz?")
+    settings_window = SettingsWindow(
+        hotkey[2], pause_hotkey, apply_hotkey, resume_hotkey
     )
+
+    def open_settings() -> None:
+        settings_window.show()
+        settings_window.raise_()
+        macos.activate()
+        settings_window.activateWindow()
 
     def pick_mode(value: object) -> None:
         dictation.hold = bool(value)
@@ -318,7 +369,8 @@ def main() -> None:
         settings.setValue("microphone", microphone)
 
     menu = QMenu()
-    menu.addAction("Option+Shift+Space to dictate").setEnabled(False)
+    hint = menu.addAction(f"{hotkey[2]} to dictate")
+    hint.setEnabled(False)
     menu.addSeparator()
     microphone_menu = menu.addMenu("")
 
@@ -340,10 +392,11 @@ def main() -> None:
     add_choice(menu, "Mode", MODES, hold, pick_mode)
     add_choice(menu, "Language", LANGUAGES, language, pick_language)
     menu.addSeparator()
+    menu.addAction("Settings…", open_settings)
     menu.addAction("Quit Skaz", app.quit)
     tray.setContextMenu(menu)
     tray.show()
 
-    print("Skaz is in the menu bar. Option+Shift+Space to dictate.")
+    print(f"Skaz is in the menu bar. {hotkey[2]} to dictate.")
     app.exec()
     print("Bye.")
