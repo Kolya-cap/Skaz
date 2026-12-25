@@ -7,6 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follo
 
 ### Added
 
+- Live text: the Widget shows what you have said so far while you speak. Dimmed words may still change. The clipboard still gets one full Transcription at the end. Turn it off in the menu.
 - History: the last 10 Transcripts in the menu; click one to copy it again. Kept in a file only the user can read; Keep History turns it off, Clear History deletes it.
 - Dictation for macOS: `uv run skaz` records while you toggle or hold Option+Shift+Space, transcribes with Whisper large-v3-turbo and copies the Transcript to the clipboard. Esc cancels.
 - Menu bar icon with Mode (Toggle or Hold) and Language (detect automatically, Russian, English). The choice is kept between launches. No Dock icon.
@@ -18,6 +19,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follo
 
 ### Fixed
 
+- When Whisper gets stuck and repeats one word or syllable dozens of times, only three repeats are kept.
 - A silent Recording no longer puts text Whisper invented, such as "Thank you.", on the clipboard.
 - Benchmark: `skaz-bench record` and `skaz-bench run` compare Parakeet v3, Whisper large-v3-turbo and GigaAM v4 on your own voice.
 - Tests with pytest, run in CI.

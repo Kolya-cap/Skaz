@@ -1,7 +1,7 @@
 import numpy as np
 import numpy.typing as npt
 
-from skaz.dictation import Dictation, is_silent
+from skaz.dictation import Dictation, collapse_loops, is_silent
 
 RATE = 16_000
 
@@ -69,3 +69,14 @@ def test_click_stops_in_hold_mode_and_release_does_nothing_after() -> None:
     dictation.click()
     dictation.release()
     assert calls == ["start", "stop"]
+
+
+def test_a_stuck_whisper_loop_is_shortened() -> None:
+    stuck = "Вроде бы хорошо. Пу" + "-пура" * 70 + "-п"
+    assert collapse_loops(stuck) == "Вроде бы хорошо. Пу-пура-пура-пура"
+    assert collapse_loops("Thank you. " * 20) == "Thank you. " * 3
+
+
+def test_real_repeats_and_numbers_are_kept() -> None:
+    for text in ("Ха-ха-ха-ха!", "нет, нет, нет", "10" * 12, "1" + " 000" * 9):
+        assert collapse_loops(text) == text
