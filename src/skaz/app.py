@@ -12,14 +12,25 @@ import sys
 import threading
 import time
 from collections.abc import Callable
+from functools import partial
+from pathlib import Path
 
 import numpy as np
 import numpy.typing as npt
-from PySide6.QtCore import QObject, QPointF, QSettings, Qt, QTimer, Signal
+from PySide6.QtCore import (
+    QObject,
+    QPointF,
+    QSettings,
+    QStandardPaths,
+    Qt,
+    QTimer,
+    Signal,
+)
 from PySide6.QtGui import QAction, QActionGroup, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
 from skaz.dictation import Dictation, is_silent
+from skaz.history import History
 from skaz.settings_window import SettingsWindow
 from skaz.widget import Widget
 
@@ -209,6 +220,11 @@ def main() -> None:
     hold = bool(settings.value("hold", False, type=bool))
     language = str(settings.value("language", ""))
     microphone = str(settings.value("microphone", ""))
+    keep_history = bool(settings.value("keep_history", True, type=bool))
+    data = QStandardPaths.StandardLocation.GenericDataLocation
+    history = History(
+        Path(QStandardPaths.writableLocation(data)) / "Skaz" / "history.json"
+    )
     default_hotkey = (macos.SPACE, macos.OPTION | macos.SHIFT, "⌥⇧Space")
     hotkey = (
         int(str(settings.value("hotkey_key", default_hotkey[0]))),
@@ -250,6 +266,8 @@ def main() -> None:
                 widget.flash("Nothing recognized")
             return
         QApplication.clipboard().setText(text)
+        if keep_history:
+            history.add(text)
         # Never print the Transcript itself (AGENTS.md).
         print(f"Copied {len(text)} characters in {seconds:.1f} s.")
         if not dictation.recording:
@@ -377,9 +395,41 @@ def main() -> None:
         microphone = str(value)
         settings.setValue("microphone", microphone)
 
+    def copy_again(text: str) -> None:
+        QApplication.clipboard().setText(text)
+        print(f"Copied {len(text)} characters from History.")
+
+    def pick_keep_history(keep: bool) -> None:
+        nonlocal keep_history
+        keep_history = keep
+        settings.setValue("keep_history", keep)
+        if not keep:
+            history.clear()
+
     menu = QMenu()
     hint = menu.addAction(f"{hotkey[2]} to dictate")
     hint.setEnabled(False)
+    menu.addSeparator()
+    history_menu = menu.addMenu("History")
+
+    def show_history() -> None:
+        history_menu.clear()
+        for text in history.items:
+            line = " ".join(text.split())
+            label = line if len(line) <= 40 else line[:39] + "…"
+            history_menu.addAction(label, partial(copy_again, text))
+        if not history.items:
+            history_menu.addAction("No Transcripts yet").setEnabled(False)
+        history_menu.addSeparator()
+        keep = history_menu.addAction("Keep History")
+        keep.setCheckable(True)
+        keep.setChecked(keep_history)
+        keep.toggled.connect(pick_keep_history)
+        clear = history_menu.addAction("Clear History", history.clear)
+        clear.setEnabled(bool(history.items))
+
+    show_history()
+    menu.aboutToShow.connect(show_history)
     menu.addSeparator()
     microphone_menu = menu.addMenu("")
 

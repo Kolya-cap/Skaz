@@ -22,6 +22,7 @@ Skaz lives in the menu bar. From there you pick the speech model and language, c
 ## Privacy
 
 - Audio and text stay on your computer. Skaz goes online only to download the speech models you choose.
+- History keeps your last 10 texts so you can copy one again. It lives in a file only you can read, in `~/Library/Application Support/Skaz`. Turn it off or clear it in the menu.
 - No telemetry, analytics or crash reporting. Stats are plain numbers stored on your computer, and they never contain your text.
 - Why we decided this: [ADR 0002](docs/adr/0002-nothing-leaves-the-computer.md).
 
