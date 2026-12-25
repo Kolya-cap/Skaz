@@ -32,18 +32,24 @@ Audio = npt.NDArray[np.float32]
 Job = tuple[Audio, str]
 
 
-def current_microphone() -> str:
-    """Name of the system's input device, re-read on every call."""
+def microphones() -> tuple[str, dict[str, int]]:
+    """The system's default input and every input by name, re-read now."""
     import sounddevice as sd
 
-    # PortAudio lists devices once at start. Re-reading (5 ms) follows the
-    # microphone the user picked in system settings since then.
+    # PortAudio lists devices once at start. Re-reading (5 ms) follows
+    # microphones plugged in or picked in system settings since then.
     sd._terminate()
     sd._initialize()
+    inputs = {
+        str(d["name"]): int(d["index"])
+        for d in sd.query_devices()
+        if d["max_input_channels"] > 0
+    }
     try:
-        return str(sd.query_devices(kind="input")["name"])
+        default = str(sd.query_devices(kind="input")["name"])
     except (sd.PortAudioError, ValueError):
-        return "no microphone found"
+        default = ""
+    return default, inputs
 
 
 class Recorder:
@@ -59,13 +65,17 @@ class Recorder:
         self._chunks.append(data[:, 0].copy())
         self.level = float(np.sqrt((data**2).mean()))
 
-    def start(self) -> None:
+    def start(self, choice: str) -> None:
+        """Record from the chosen microphone, or the system's default when
+        the choice is empty or not connected."""
         import sounddevice as sd
 
         self._chunks = []
         self.level = 0.0
-        self.microphone = current_microphone()
+        default, inputs = microphones()
+        self.microphone = choice if choice in inputs else default
         stream = sd.InputStream(
+            device=inputs.get(self.microphone),
             samplerate=SAMPLE_RATE,
             channels=1,
             dtype="float32",
@@ -155,7 +165,16 @@ def add_choice(
     current: object,
     pick: Callable[[object], None],
 ) -> None:
-    submenu = menu.addMenu(title)
+    fill_choice(menu.addMenu(title), options, current, pick)
+
+
+def fill_choice(
+    submenu: QMenu,
+    options: dict[str, bool] | dict[str, str],
+    current: object,
+    pick: Callable[[object], None],
+) -> None:
+    submenu.clear()
     group = QActionGroup(submenu)
     for label, value in options.items():
         action = QAction(label, group, checkable=True)
@@ -188,6 +207,7 @@ def main() -> None:
     settings = QSettings("Skaz", "Skaz")
     hold = bool(settings.value("hold", False, type=bool))
     language = str(settings.value("language", ""))
+    microphone = str(settings.value("microphone", ""))
 
     icons = {s: draw_icon(s) for s in ("idle", "recording", "transcribing")}
     tray = QSystemTrayIcon(icons["idle"])
@@ -232,13 +252,15 @@ def main() -> None:
 
     def start() -> None:
         nonlocal unregister_escape
-        recorder.start()
+        recorder.start(microphone)
         # Esc is ours only while recording, so other apps keep it.
         unregister_escape = macos.register(
             macos.ESCAPE, 0, dictation.escape, lambda: None
         )
         show_state()
         widget.recording(recorder.microphone)
+        if microphone and recorder.microphone != microphone:
+            print(f"{microphone} is not connected.")
         print(f"Listening on {recorder.microphone}...")
 
     def finish() -> Audio:
@@ -290,21 +312,31 @@ def main() -> None:
         language = str(value)
         settings.setValue("language", language)
 
+    def pick_microphone(value: object) -> None:
+        nonlocal microphone
+        microphone = str(value)
+        settings.setValue("microphone", microphone)
+
     menu = QMenu()
     menu.addAction("Option+Shift+Space to dictate").setEnabled(False)
-    microphone = menu.addAction("")
-    microphone.setEnabled(False)
-
-    def show_microphone() -> None:
-        # Re-reading devices during a Recording would stop it.
-        name = recorder.microphone
-        if not dictation.recording:
-            name = current_microphone()
-        microphone.setText(f"Microphone: {name}")
-
-    show_microphone()
-    menu.aboutToShow.connect(show_microphone)
     menu.addSeparator()
+    microphone_menu = menu.addMenu("")
+
+    def show_microphones() -> None:
+        # Re-reading devices during a Recording would stop it.
+        if dictation.recording:
+            return
+        default, inputs = microphones()
+        options = {f"System default ({default or 'none'})": ""}
+        options |= {name: name for name in inputs}
+        if microphone and microphone not in inputs:
+            options[f"{microphone} (not connected)"] = microphone
+        fill_choice(microphone_menu, options, microphone, pick_microphone)
+        used = microphone if microphone in inputs else default
+        microphone_menu.setTitle(f"Microphone: {used or 'none'}")
+
+    show_microphones()
+    menu.aboutToShow.connect(show_microphones)
     add_choice(menu, "Mode", MODES, hold, pick_mode)
     add_choice(menu, "Language", LANGUAGES, language, pick_language)
     menu.addSeparator()
