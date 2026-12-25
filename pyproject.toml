@@ -39,6 +39,9 @@ dev = [
 ]
 
 [tool.uv]
+# mlx-whisper asks for PyTorch (about 550 MB) but uses it only to convert
+# models, which Skaz never does.
+override-dependencies = ["torch; sys_platform == 'never'"]
 # The Benchmark is part of the default setup, so `uv run skaz-bench` works.
 default-groups = ["dev", "bench"]
 

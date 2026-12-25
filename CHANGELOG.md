@@ -17,6 +17,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follo
 - Settings window with your own hotkey: click the button and press the new keys. It needs ⌃ or ⌥, and Skaz refuses keys that apps or macOS already use, such as ⌘C or ⌃Space.
 - Microphone menu: pick a microphone for Skaz only, or keep the system default. If the chosen one is not connected, Skaz uses the default.
 
+### Changed
+
+- PyTorch is no longer installed: Skaz never used it. The development setup shrinks from about 1.7 GB to 1.1 GB.
+
 ### Fixed
 
 - When Whisper gets stuck and repeats one word or syllable dozens of times, only three repeats are kept.
