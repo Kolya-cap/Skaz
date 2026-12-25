@@ -209,13 +209,21 @@ def main() -> None:
     hold = bool(settings.value("hold", False, type=bool))
     language = str(settings.value("language", ""))
     microphone = str(settings.value("microphone", ""))
+    default_hotkey = (macos.SPACE, macos.OPTION | macos.SHIFT, "⌥⇧Space")
     hotkey = (
-        int(str(settings.value("hotkey_key", macos.SPACE))),
-        int(
-            str(settings.value("hotkey_modifiers", macos.OPTION | macos.SHIFT))
-        ),
-        str(settings.value("hotkey_label", "⌥⇧Space")),
+        int(str(settings.value("hotkey_key", default_hotkey[0]))),
+        int(str(settings.value("hotkey_modifiers", default_hotkey[1]))),
+        str(settings.value("hotkey_label", default_hotkey[2])),
     )
+    # An older Skaz could save a Hotkey that takes over Cmd+C and the like.
+    problem = macos.hotkey_problem(hotkey[0], hotkey[1])
+    if problem:
+        print(f"{hotkey[2]}: {problem} Back to {default_hotkey[2]}.")
+        hotkey = default_hotkey
+        for name, value in zip(
+            ("key", "modifiers", "label"), hotkey, strict=True
+        ):
+            settings.setValue(f"hotkey_{name}", value)
 
     icons = {s: draw_icon(s) for s in ("idle", "recording", "transcribing")}
     tray = QSystemTrayIcon(icons["idle"])
@@ -330,7 +338,8 @@ def main() -> None:
         nonlocal hotkey
         pause_hotkey()
         modifiers = macos.modifiers_from_qt(qt_modifiers)
-        error = register_hotkey(key, modifiers)
+        error = macos.hotkey_problem(key, modifiers)
+        error = error or register_hotkey(key, modifiers)
         if error:
             register_hotkey(hotkey[0], hotkey[1])
             return error

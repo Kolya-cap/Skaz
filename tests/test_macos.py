@@ -16,3 +16,16 @@ def test_qt_command_and_control_map_to_carbon() -> None:
     assert macos.modifiers_from_qt(mod.MetaModifier.value) == macos.CONTROL
     both = (mod.AltModifier | mod.ShiftModifier).value
     assert macos.modifiers_from_qt(both) == macos.OPTION | macos.SHIFT
+
+
+def test_app_and_system_shortcuts_cannot_be_the_hotkey() -> None:
+    from skaz import macos
+
+    c, v, a = 8, 9, 0
+    assert macos.hotkey_problem(c, macos.COMMAND)
+    assert macos.hotkey_problem(v, macos.COMMAND | macos.SHIFT)
+    assert macos.hotkey_problem(a, macos.SHIFT)
+    near = macos.CONTROL | macos.OPTION
+    taken = next(k for k in macos.system_hotkeys() if k[1] & near)
+    assert macos.hotkey_problem(*taken)
+    assert not macos.hotkey_problem(macos.SPACE, macos.OPTION | macos.SHIFT)
