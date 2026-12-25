@@ -22,6 +22,9 @@ CONTROL = 0x1000
 ALL_MODIFIERS = COMMAND | SHIFT | OPTION | CONTROL
 SPACE = 49
 ESCAPE = 53
+# Keys nobody types with, so they may be the Hotkey on their own: Help
+# (Insert on PC keyboards) and F13 to F20.
+LONE_KEYS = {114, 105, 107, 113, 106, 64, 79, 80, 90}
 
 # Qt modifier flags. On macOS Qt reports Command as ControlModifier and
 # Control as MetaModifier.
@@ -159,8 +162,8 @@ def system_hotkeys() -> set[tuple[int, int]]:
 
 def hotkey_problem(key: int, modifiers: int) -> str:
     """Why a key combination cannot be the Hotkey, or "" if it can."""
-    if not modifiers & (CONTROL | OPTION):
-        return "Add ⌃ or ⌥: ⌘ and ⇧ shortcuts belong to apps."
+    if not modifiers & (CONTROL | OPTION) and key not in LONE_KEYS:
+        return "Add ⌃ or ⌥, or use Help or F13–F20 on their own."
     if (key, modifiers) in system_hotkeys():
         return "macOS already uses it."
     return ""
