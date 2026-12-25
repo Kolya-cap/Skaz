@@ -19,6 +19,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follo
 
 ### Fixed
 
+- When Whisper gets stuck and repeats one word or syllable dozens of times, only three repeats are kept.
 - A silent Recording no longer puts text Whisper invented, such as "Thank you.", on the clipboard.
 - Benchmark: `skaz-bench record` and `skaz-bench run` compare Parakeet v3, Whisper large-v3-turbo and GigaAM v4 on your own voice.
 - Tests with pytest, run in CI.

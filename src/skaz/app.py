@@ -28,7 +28,7 @@ from PySide6.QtCore import (
 from PySide6.QtGui import QAction, QActionGroup, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
-from skaz.dictation import Audio, Dictation, is_silent
+from skaz.dictation import Audio, Dictation, collapse_loops, is_silent
 from skaz.history import History
 from skaz.live import LiveText
 from skaz.settings_window import SettingsWindow
@@ -166,7 +166,8 @@ class QuickWhisper:
                 if len(audio) >= 3 * SAMPLE_RATE:
                     self.heard.add(language)
         options = DecodingOptions(language=language, without_timestamps=True)
-        return str(decode(model, features, options).text).strip()
+        text = str(decode(model, features, options).text)
+        return collapse_loops(text).strip()
 
 
 def transcribe_forever(jobs: "queue.Queue[Job]", out: Transcripts) -> None:
@@ -191,7 +192,8 @@ def transcribe_forever(jobs: "queue.Queue[Job]", out: Transcripts) -> None:
             audio, path_or_hf_repo=model, language=language or None
         )
         seconds = time.perf_counter() - start
-        out.ready.emit(str(result["text"]).strip(), seconds)
+        text = collapse_loops(str(result["text"])).strip()
+        out.ready.emit(text, seconds)
 
 
 def draw_icon(state: str) -> QIcon:

@@ -1,3 +1,4 @@
+import re
 from collections.abc import Callable
 
 import numpy as np
@@ -21,6 +22,20 @@ def loudness(audio: Audio) -> Audio:
 def is_silent(audio: Audio) -> bool:
     """Whisper invents text such as "Thank you." on silence, so skip it."""
     return bool(loudness(audio).max(initial=0.0) < SILENCE)
+
+
+def collapse_loops(text: str) -> str:
+    """Whisper can get stuck and write one word or syllable up to its length
+    limit. Eight or more repeats in a row become three."""
+
+    def shorten(match: re.Match[str]) -> str:
+        unit, rest = match.group(1), match.group(2)
+        if not any(c.isalpha() for c in unit):
+            return match.group(0)  # digits, such as 1 000 000, may be real
+        # At the limit the last repeat is cut off: drop that piece.
+        return unit * 3 + ("" if unit.startswith(rest) else rest)
+
+    return re.sub(r"(.{2,40}?)\1{7,}(\S*)", shorten, text)
 
 
 class Dictation:
