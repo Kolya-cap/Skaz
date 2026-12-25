@@ -7,6 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follo
 
 ### Added
 
+- History: the last 10 Transcripts in the menu; click one to copy it again. Kept in a file only the user can read; Keep History turns it off, Clear History deletes it.
 - Dictation for macOS: `uv run skaz` records while you toggle or hold Option+Shift+Space, transcribes with Whisper large-v3-turbo and copies the Transcript to the clipboard. Esc cancels.
 - Menu bar icon with Mode (Toggle or Hold) and Language (detect automatically, Russian, English). The choice is kept between launches. No Dock icon.
 - Widget: a small panel at the top of the screen during a Dictation. It shows level bars, a timer and the microphone, then "Transcribing…" and "✓ Copied". Click it to stop, drag it to move it; Skaz remembers where.
