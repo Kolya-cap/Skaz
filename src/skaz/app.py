@@ -1,28 +1,48 @@
 """Skaz: press the Hotkey, speak, get the Transcript on the clipboard.
 
-Prototype without a menu bar or Widget: it runs in the terminal.
+Lives in the menu bar. The Widget comes next.
 """
 
 import argparse
+import math
 import os
 import queue
 import signal
 import sys
 import threading
 import time
+from collections.abc import Callable
 
 import numpy as np
 import numpy.typing as npt
-from PySide6.QtCore import QObject, Qt, QTimer, Signal
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtCore import QObject, QPointF, QSettings, Qt, QTimer, Signal
+from PySide6.QtGui import QAction, QActionGroup, QIcon, QPainter, QPixmap
+from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
-from skaz.dictation import Dictation
+from skaz.dictation import Dictation, is_silent
 
 SAMPLE_RATE = 16_000
 SPEECH_MODEL = "mlx-community/whisper-large-v3-turbo"
 MIN_SECONDS = 0.3
+MODES = {"Press to start, press to stop": False, "Hold while speaking": True}
+LANGUAGES = {"Detect automatically": "", "Russian": "ru", "English": "en"}
 
 Audio = npt.NDArray[np.float32]
+Job = tuple[Audio, str]
+
+
+def current_microphone() -> str:
+    """Name of the system's input device, re-read on every call."""
+    import sounddevice as sd
+
+    # PortAudio lists devices once at start. Re-reading (5 ms) follows the
+    # microphone the user picked in system settings since then.
+    sd._terminate()
+    sd._initialize()
+    try:
+        return str(sd.query_devices(kind="input")["name"])
+    except (sd.PortAudioError, ValueError):
+        return "no microphone found"
 
 
 class Recorder:
@@ -31,11 +51,13 @@ class Recorder:
     def __init__(self) -> None:
         self._chunks: list[Audio] = []
         self._stream: object = None
+        self.microphone = ""
 
     def start(self) -> None:
         import sounddevice as sd
 
         self._chunks = []
+        self.microphone = current_microphone()
         stream = sd.InputStream(
             samplerate=SAMPLE_RATE,
             channels=1,
@@ -71,7 +93,7 @@ def speech_model_path() -> str:
         return snapshot_download(SPEECH_MODEL)
 
 
-def transcribe_forever(jobs: "queue.Queue[Audio]", out: Transcripts) -> None:
+def transcribe_forever(jobs: "queue.Queue[Job]", out: Transcripts) -> None:
     # MLX arrays belong to the thread that made them, so loading and
     # Transcription share this one thread.
     import mlx_whisper
@@ -82,40 +104,73 @@ def transcribe_forever(jobs: "queue.Queue[Audio]", out: Transcripts) -> None:
     mlx_whisper.transcribe(silence, path_or_hf_repo=model)
     print("Ready.")
     while True:
-        audio = jobs.get()
+        audio, language = jobs.get()
         start = time.perf_counter()
-        result = mlx_whisper.transcribe(audio, path_or_hf_repo=model)
+        result = mlx_whisper.transcribe(
+            audio, path_or_hf_repo=model, language=language or None
+        )
         seconds = time.perf_counter() - start
         out.ready.emit(str(result["text"]).strip(), seconds)
 
 
-def copy_to_clipboard(text: str, seconds: float) -> None:
-    if not text:
-        print("Nothing recognized.")
-        return
-    QGuiApplication.clipboard().setText(text)
-    # Never print the Transcript itself (AGENTS.md).
-    print(
-        f"Copied {len(text)} characters in {seconds:.1f} s. Paste with Cmd+V."
-    )
+def draw_icon(state: str) -> QIcon:
+    """Menu bar icon: a ring when idle, a dot while recording, dots while
+    transcribing. A placeholder until the mascot exists."""
+    pixmap = QPixmap(36, 36)
+    pixmap.setDevicePixelRatio(2)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setBrush(Qt.GlobalColor.black)
+    painter.setPen(Qt.PenStyle.NoPen)
+    center = QPointF(9, 9)
+    if state == "recording":
+        painter.drawEllipse(center, 7, 7)
+    elif state == "transcribing":
+        for i in range(8):
+            angle = i * math.pi / 4
+            dot = center + QPointF(math.cos(angle), math.sin(angle)) * 6
+            painter.drawEllipse(dot, 1.5, 1.5)
+    else:
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(Qt.GlobalColor.black)
+        painter.drawEllipse(center, 6.5, 6.5)
+    painter.end()
+    icon = QIcon(pixmap)
+    icon.setIsMask(True)  # macOS tints it for light and dark menu bars
+    return icon
+
+
+def add_choice(
+    menu: QMenu,
+    title: str,
+    options: dict[str, bool] | dict[str, str],
+    current: object,
+    pick: Callable[[object], None],
+) -> None:
+    submenu = menu.addMenu(title)
+    group = QActionGroup(submenu)
+    for label, value in options.items():
+        action = QAction(label, group, checkable=True)
+        action.setChecked(value == current)
+        action.triggered.connect(lambda _=False, v=value: pick(v))
+        submenu.addAction(action)
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(prog="skaz", description=__doc__)
-    parser.add_argument(
-        "--hold",
-        action="store_true",
-        help="Hold mode: record while the Hotkey is held down",
-    )
-    hold = parser.parse_args().hold
+    argparse.ArgumentParser(prog="skaz", description=__doc__).parse_args()
+    # Write each status line at once, also when output goes to a log file.
+    sys.stdout.reconfigure(line_buffering=True)  # type: ignore[union-attr]
     if sys.platform != "darwin":
         raise SystemExit("For now Skaz runs on macOS only.")
 
-    from skaz import hotkey_macos as hotkey
+    from skaz import macos
 
     # Network is used only to download the Speech model (ADR 0002).
     os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
-    app = QGuiApplication(sys.argv)
+    app = QApplication(sys.argv)
+    app.setQuitOnLastWindowClosed(False)
+    macos.hide_dock_icon()
     # Ctrl+C quits cleanly. Python handles signals only between Qt events,
     # so a timer wakes it up.
     signal.signal(signal.SIGINT, lambda *_: app.quit())
@@ -123,56 +178,118 @@ def main() -> None:
     wake.timeout.connect(lambda: None)
     wake.start(200)
 
+    settings = QSettings("Skaz", "Skaz")
+    hold = bool(settings.value("hold", False, type=bool))
+    language = str(settings.value("language", ""))
+
+    icons = {s: draw_icon(s) for s in ("idle", "recording", "transcribing")}
+    tray = QSystemTrayIcon(icons["idle"])
+    tray.setToolTip("Skaz")
+    pending = 0
+
+    def show_state() -> None:
+        state = "transcribing" if pending else "idle"
+        tray.setIcon(icons["recording" if dictation.recording else state])
+
     transcripts = Transcripts()
-    transcripts.ready.connect(
-        copy_to_clipboard, Qt.ConnectionType.QueuedConnection
-    )
-    jobs: queue.Queue[Audio] = queue.Queue()
+    jobs: queue.Queue[Job] = queue.Queue()
     threading.Thread(
         target=transcribe_forever, args=(jobs, transcripts), daemon=True
     ).start()
 
+    def copy_to_clipboard(text: str, seconds: float) -> None:
+        nonlocal pending
+        pending -= 1
+        show_state()
+        if not text:
+            print("Nothing recognized.")
+            return
+        QApplication.clipboard().setText(text)
+        # Never print the Transcript itself (AGENTS.md).
+        print(f"Copied {len(text)} characters in {seconds:.1f} s.")
+
+    transcripts.ready.connect(
+        copy_to_clipboard, Qt.ConnectionType.QueuedConnection
+    )
+
     recorder = Recorder()
     unregister_escape = None
-    finish_how = "release the keys" if hold else "press Option+Shift+Space"
 
     def start() -> None:
         nonlocal unregister_escape
         recorder.start()
         # Esc is ours only while recording, so other apps keep it.
-        unregister_escape = hotkey.register(
-            hotkey.ESCAPE, 0, dictation.escape, lambda: None
+        unregister_escape = macos.register(
+            macos.ESCAPE, 0, dictation.escape, lambda: None
         )
-        print(f"Listening... To finish, {finish_how}. Esc cancels.")
+        show_state()
+        print(f"Listening on {recorder.microphone}...")
 
     def finish() -> Audio:
         if unregister_escape:
             unregister_escape()
-        return recorder.stop()
+        audio = recorder.stop()
+        show_state()
+        return audio
 
     def stop() -> None:
+        nonlocal pending
         audio = finish()
         if len(audio) < MIN_SECONDS * SAMPLE_RATE:
             print("Too short, nothing to transcribe.")
             return
+        if is_silent(audio):
+            print(f"Heard only silence from {recorder.microphone}.")
+            print("Is it muted? Nothing copied.")
+            return
         print(f"Transcribing {len(audio) / SAMPLE_RATE:.1f} s...")
-        jobs.put(audio)
+        pending += 1
+        show_state()
+        jobs.put((audio, language))
 
     def cancel() -> None:
         finish()
         print("Cancelled, nothing copied.")
 
     dictation = Dictation(hold, start, stop, cancel)
-    hotkey.register(
-        hotkey.SPACE,
-        hotkey.OPTION | hotkey.SHIFT,
+    macos.register(
+        macos.SPACE,
+        macos.OPTION | macos.SHIFT,
         dictation.press,
         dictation.release,
     )
-    if hold:
-        print("Hold Option+Shift+Space while you speak, then release.")
-    else:
-        print("Press Option+Shift+Space, speak, then press it again.")
-    print("The text goes to the clipboard. Ctrl+C quits Skaz.")
+
+    def pick_mode(value: object) -> None:
+        dictation.hold = bool(value)
+        settings.setValue("hold", dictation.hold)
+
+    def pick_language(value: object) -> None:
+        nonlocal language
+        language = str(value)
+        settings.setValue("language", language)
+
+    menu = QMenu()
+    menu.addAction("Option+Shift+Space to dictate").setEnabled(False)
+    microphone = menu.addAction("")
+    microphone.setEnabled(False)
+
+    def show_microphone() -> None:
+        # Re-reading devices during a Recording would stop it.
+        name = recorder.microphone
+        if not dictation.recording:
+            name = current_microphone()
+        microphone.setText(f"Microphone: {name}")
+
+    show_microphone()
+    menu.aboutToShow.connect(show_microphone)
+    menu.addSeparator()
+    add_choice(menu, "Mode", MODES, hold, pick_mode)
+    add_choice(menu, "Language", LANGUAGES, language, pick_language)
+    menu.addSeparator()
+    menu.addAction("Quit Skaz", app.quit)
+    tray.setContextMenu(menu)
+    tray.show()
+
+    print("Skaz is in the menu bar. Option+Shift+Space to dictate.")
     app.exec()
     print("Bye.")

@@ -73,14 +73,21 @@ uv sync
 uv run ruff check && uv run ruff format --check && uv run mypy && uv run pytest
 ```
 
-Try dictation on a Mac with Apple Silicon. It runs in the terminal until the menu bar app is ready:
+Try dictation on a Mac with Apple Silicon. Until there is an app bundle, start Skaz from the terminal:
 
 ```bash
-uv run skaz          # Option+Shift+Space to start, again to stop
-uv run skaz --hold   # hold Option+Shift+Space while you speak
+uv run skaz
 ```
 
-The text goes to the clipboard. The terminal shows only how many characters were copied, never the text.
+Skaz appears in the menu bar as a ring. Press Option+Shift+Space, speak, and press it again: the text goes to the clipboard. The menu shows which microphone records. There you can also switch to holding the keys while you speak and pick the language.
+
+To keep Skaz running after you close the terminal, start it in the background instead. Quit it from its menu.
+
+```bash
+nohup uv run skaz > /tmp/skaz.log 2>&1 & disown
+```
+
+Run only one Skaz at a time. The terminal and the log show only how many characters were copied, never the text.
 
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to send changes.
 - [AGENTS.md](AGENTS.md): rules for AI coding agents. Useful for humans too.

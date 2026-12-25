@@ -1,4 +1,28 @@
-from skaz.dictation import Dictation
+import numpy as np
+import numpy.typing as npt
+
+from skaz.dictation import Dictation, is_silent
+
+RATE = 16_000
+
+
+def tone(amplitude: float, seconds: float = 1.0) -> npt.NDArray[np.float32]:
+    t = np.arange(int(RATE * seconds)) / RATE
+    return (amplitude * np.sin(2 * np.pi * 220 * t)).astype(np.float32)
+
+
+def test_silence_and_room_noise_are_silent() -> None:
+    noise = np.random.default_rng(0).standard_normal(RATE) * 0.003
+    assert is_silent(np.zeros(RATE, np.float32))
+    assert is_silent(noise.astype(np.float32))
+    assert is_silent(np.zeros(10, np.float32))
+
+
+def test_quiet_speech_level_is_not_silent() -> None:
+    quiet = tone(0.011)  # RMS about 0.008, like quiet built-in mic speech
+    burst = np.concatenate([np.zeros(RATE, np.float32), tone(0.05, 0.2)])
+    assert not is_silent(quiet)
+    assert not is_silent(burst)
 
 
 def make(hold: bool) -> tuple[Dictation, list[str]]:
