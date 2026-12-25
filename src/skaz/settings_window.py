@@ -1,0 +1,155 @@
+"""The Settings window. For now it holds only the Hotkey."""
+
+from collections.abc import Callable
+from typing import override
+
+from PySide6.QtCore import QKeyCombination, Qt, QTimer
+from PySide6.QtGui import QFocusEvent, QKeyEvent, QKeySequence
+from PySide6.QtWidgets import (
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+Mod = Qt.KeyboardModifier
+MODIFIERS = Mod.ShiftModifier | Mod.ControlModifier | Mod.AltModifier
+MODIFIERS |= Mod.MetaModifier
+MODIFIER_KEYS = {
+    Qt.Key.Key_Shift,
+    Qt.Key.Key_Control,
+    Qt.Key.Key_Alt,
+    Qt.Key.Key_Meta,
+    Qt.Key.Key_CapsLock,
+}
+GREEN, RED, BLUE = "#34c759", "#ff453a", "#0a84ff"
+HINT = "Click the button and press the new keys. It works at once."
+LOST_FOCUS = (
+    "Cancelled: the window lost focus. If something else opened, macOS "
+    "already uses those keys."
+)
+BUTTON = (
+    "QPushButton {{ padding: 6px 12px; border-radius: 6px;"
+    " background: palette(button); {} }}"
+)
+SAVED_MS = 2000
+
+# apply(native key, Qt modifier flags, label) returns a problem or "".
+Apply = Callable[[int, int, str], str]
+
+
+class HotkeyButton(QPushButton):
+    """Shows the Hotkey. Click it, then press keys to set a new one."""
+
+    def __init__(
+        self,
+        label: str,
+        pause: Callable[[], None],
+        apply: Apply,
+        resume: Callable[[], None],
+        status: QLabel,
+    ) -> None:
+        super().__init__(label)
+        self.setMinimumWidth(220)
+        self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+        self.setToolTip("Click, then press the new keys")
+        self._label = label
+        self._pause, self._apply, self._resume = pause, apply, resume
+        self._status = status
+        self._picking = False
+        self._calm = QTimer(self)
+        self._calm.setSingleShot(True)
+        self._calm.timeout.connect(lambda: self._look(""))
+        self.clicked.connect(self._start)
+        self._look("")
+        self._say(HINT)
+
+    def _look(self, border: str) -> None:
+        line = f"2px solid {border}" if border else "1px solid #8e8e93"
+        self.setStyleSheet(BUTTON.format(f"border: {line};"))
+
+    def _say(self, text: str, color: str = "") -> None:
+        self._status.setText(text)
+        self._status.setStyleSheet(f"color: {color};" if color else "")
+
+    def _start(self) -> None:
+        if self._picking:
+            return
+        # Carbon would swallow the current Hotkey, so free it while picking.
+        self._pause()
+        self._picking = True
+        self.setText("Press the new keys…")
+        self._look(BLUE)
+        self._say("Press the new keys now. Esc keeps the current one.")
+        self.setFocus()
+
+    def _stop(self) -> None:
+        self._picking = False
+        self.setText(self._label)
+        self.clearFocus()
+
+    @override
+    def focusOutEvent(self, event: QFocusEvent) -> None:
+        super().focusOutEvent(event)
+        if self._picking:
+            # macOS handles its own shortcuts, such as Cmd+Space for
+            # Spotlight, before Skaz sees them, and the window loses focus.
+            self._cancel(LOST_FOCUS, RED)
+
+    def _cancel(self, text: str, color: str = "") -> None:
+        self._stop()
+        self._resume()
+        self._look(color)
+        self._say(text, color)
+        if color:
+            self._calm.start(SAVED_MS)
+
+    @override
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        if not self._picking:
+            super().keyPressEvent(event)
+            return
+        key = Qt.Key(event.key())
+        if key == Qt.Key.Key_Escape:
+            self._cancel(HINT)
+            return
+        if key in MODIFIER_KEYS:
+            return
+        modifiers = event.modifiers() & MODIFIERS
+        label = QKeySequence(QKeyCombination(modifiers, key)).toString(
+            QKeySequence.SequenceFormat.NativeText
+        )
+        problem = self._apply(event.nativeVirtualKey(), modifiers.value, label)
+        if problem:
+            self._stop()
+            self._look(RED)
+            self._say(f"{label}: {problem} Kept {self._label}.", RED)
+        else:
+            self._label = label
+            self._stop()
+            self._look(GREEN)
+            self._say(f"✓ Saved. Press {label} to dictate.", GREEN)
+        self._calm.start(SAVED_MS)
+
+
+class SettingsWindow(QWidget):
+    def __init__(
+        self,
+        label: str,
+        pause: Callable[[], None],
+        apply: Apply,
+        resume: Callable[[], None],
+    ) -> None:
+        super().__init__()
+        self.setWindowTitle("Skaz Settings")
+        status = QLabel()
+        status.setWordWrap(True)
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Hotkey:"))
+        row.addWidget(HotkeyButton(label, pause, apply, resume, status))
+        row.addStretch()
+        layout = QVBoxLayout(self)
+        layout.addLayout(row)
+        layout.addWidget(status)
+        self.setFixedWidth(420)

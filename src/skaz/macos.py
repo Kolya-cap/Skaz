@@ -15,10 +15,27 @@ from collections.abc import Callable
 _carbon = ctypes.CDLL("/System/Library/Frameworks/Carbon.framework/Carbon")
 
 # Modifier masks and virtual key codes from HIToolbox Events.h.
+COMMAND = 0x0100
 SHIFT = 0x0200
 OPTION = 0x0800
+CONTROL = 0x1000
+ALL_MODIFIERS = COMMAND | SHIFT | OPTION | CONTROL
 SPACE = 49
 ESCAPE = 53
+
+# Qt modifier flags. On macOS Qt reports Command as ControlModifier and
+# Control as MetaModifier.
+_QT_MODIFIERS = {
+    0x02000000: SHIFT,
+    0x04000000: COMMAND,
+    0x08000000: OPTION,
+    0x10000000: CONTROL,
+}
+
+
+def modifiers_from_qt(flags: int) -> int:
+    """Carbon modifier mask for Qt keyboard modifier flags."""
+    return sum(mask for qt, mask in _QT_MODIFIERS.items() if flags & qt)
 
 
 def _code(name: bytes) -> int:
@@ -75,6 +92,79 @@ _carbon.RegisterEventHotKey.argtypes = [
     ctypes.POINTER(ctypes.c_void_p),
 ]
 _carbon.UnregisterEventHotKey.argtypes = [ctypes.c_void_p]
+_carbon.CopySymbolicHotKeys.argtypes = [ctypes.POINTER(ctypes.c_void_p)]
+_carbon.CopySymbolicHotKeys.restype = ctypes.c_int32
+
+_cf = ctypes.CDLL(
+    "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation"
+)
+_cf.CFArrayGetCount.argtypes = [ctypes.c_void_p]
+_cf.CFArrayGetCount.restype = ctypes.c_long
+_cf.CFArrayGetValueAtIndex.argtypes = [ctypes.c_void_p, ctypes.c_long]
+_cf.CFArrayGetValueAtIndex.restype = ctypes.c_void_p
+_cf.CFDictionaryGetValue.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+_cf.CFDictionaryGetValue.restype = ctypes.c_void_p
+_cf.CFStringCreateWithCString.argtypes = [
+    ctypes.c_void_p,
+    ctypes.c_char_p,
+    ctypes.c_uint32,
+]
+_cf.CFStringCreateWithCString.restype = ctypes.c_void_p
+_cf.CFNumberGetValue.argtypes = [
+    ctypes.c_void_p,
+    ctypes.c_long,
+    ctypes.c_void_p,
+]
+_cf.CFBooleanGetValue.argtypes = [ctypes.c_void_p]
+_cf.CFBooleanGetValue.restype = ctypes.c_bool
+_cf.CFRelease.argtypes = [ctypes.c_void_p]
+
+
+def _cf_string(text: str) -> int:
+    utf8 = 0x08000100
+    return int(_cf.CFStringCreateWithCString(None, text.encode(), utf8))
+
+
+def _cf_int(number: int) -> int:
+    value = ctypes.c_int32()
+    sint32 = 3  # kCFNumberSInt32Type
+    _cf.CFNumberGetValue(number, sint32, ctypes.byref(value))
+    return value.value
+
+
+def system_hotkeys() -> set[tuple[int, int]]:
+    """(key, modifiers) of every enabled macOS shortcut, such as Spotlight,
+    input source switching and screenshots."""
+    array = ctypes.c_void_p()
+    if _carbon.CopySymbolicHotKeys(ctypes.byref(array)):
+        return set()
+    names = [
+        _cf_string(f"kHISymbolicHotKey{name}")
+        for name in ("Code", "Modifiers", "Enabled")
+    ]
+    code, modifiers, enabled = names
+    found = set()
+    for i in range(_cf.CFArrayGetCount(array)):
+        entry = _cf.CFArrayGetValueAtIndex(array, i)
+        flag = _cf.CFDictionaryGetValue(entry, enabled)
+        if flag and _cf.CFBooleanGetValue(flag):
+            key = _cf_int(_cf.CFDictionaryGetValue(entry, code))
+            mask = _cf_int(_cf.CFDictionaryGetValue(entry, modifiers))
+            found.add((key, mask & ALL_MODIFIERS))
+    for name in names:
+        _cf.CFRelease(name)
+    _cf.CFRelease(array)
+    return found
+
+
+def hotkey_problem(key: int, modifiers: int) -> str:
+    """Why a key combination cannot be the Hotkey, or "" if it can."""
+    if not modifiers & (CONTROL | OPTION):
+        return "Add ⌃ or ⌥: ⌘ and ⇧ shortcuts belong to apps."
+    if (key, modifiers) in system_hotkeys():
+        return "macOS already uses it."
+    return ""
+
 
 Callback = Callable[[], None]
 _callbacks: dict[int, tuple[Callback, Callback]] = {}
@@ -186,3 +276,10 @@ def make_overlay(view: int) -> None:
     _send_int(window, _sel("setStyleMask:"), mask | nonactivating)
     # CanJoinAllSpaces | FullScreenAuxiliary
     _send_int(window, _sel("setCollectionBehavior:"), 1 | 1 << 8)
+
+
+def activate() -> None:
+    """Bring Skaz to the front, for a window the user types into."""
+    nsapp = _objc.objc_getClass(b"NSApplication")
+    app = _send(nsapp, _sel("sharedApplication"))
+    _send_int(app, _sel("activateIgnoringOtherApps:"), 1)
