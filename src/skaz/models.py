@@ -4,6 +4,7 @@ The only module that goes online (ADR 0002), and only from download().
 """
 
 import io
+import logging
 import os
 import shutil
 from collections.abc import Callable
@@ -15,6 +16,12 @@ from typing import Any
 os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
 # Cancelling a download hangs in the Xet transfer; plain HTTP stops at once.
 os.environ["HF_HUB_DISABLE_XET"] = "1"
+
+# The server suggests an HF_TOKEN on every download. The models are public
+# and need none, and the message looks like an error.
+logging.getLogger("huggingface_hub.utils._http").addFilter(
+    lambda record: "HF_TOKEN" not in record.getMessage()
+)
 
 FILES = ["*.json", "*.safetensors", "*.model"]
 
