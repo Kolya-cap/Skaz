@@ -9,12 +9,18 @@ SILENCE = 0.005
 FRAME = 1600  # 100 ms at 16 kHz
 
 
-def is_silent(audio: npt.NDArray[np.float32]) -> bool:
-    """Whisper invents text such as "Thank you." on silence, so skip it."""
+Audio = npt.NDArray[np.float32]
+
+
+def loudness(audio: Audio) -> Audio:
+    """RMS of every full 100 ms of audio."""
     frames = audio[: len(audio) // FRAME * FRAME].reshape(-1, FRAME)
-    if not len(frames):
-        return True
-    return bool(np.sqrt((frames**2).mean(axis=1)).max() < SILENCE)
+    return np.sqrt((frames**2).mean(axis=1))
+
+
+def is_silent(audio: Audio) -> bool:
+    """Whisper invents text such as "Thank you." on silence, so skip it."""
+    return bool(loudness(audio).max(initial=0.0) < SILENCE)
 
 
 class Dictation:

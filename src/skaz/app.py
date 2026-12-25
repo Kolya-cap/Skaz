@@ -16,7 +16,6 @@ from functools import partial
 from pathlib import Path
 
 import numpy as np
-import numpy.typing as npt
 from PySide6.QtCore import (
     QObject,
     QPointF,
@@ -29,8 +28,9 @@ from PySide6.QtCore import (
 from PySide6.QtGui import QAction, QActionGroup, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
-from skaz.dictation import Dictation, is_silent
+from skaz.dictation import Audio, Dictation, is_silent
 from skaz.history import History
+from skaz.live import LiveText
 from skaz.settings_window import SettingsWindow
 from skaz.widget import Widget
 
@@ -38,10 +38,12 @@ SAMPLE_RATE = 16_000
 SPEECH_MODEL = "mlx-community/whisper-large-v3-turbo"
 MIN_SECONDS = 0.3
 MODES = {"Press to start, press to stop": False, "Hold while speaking": True}
+ON_OFF = {"On": True, "Off": False}
 LANGUAGES = {"Detect automatically": "", "Russian": "ru", "English": "en"}
 
-Audio = npt.NDArray[np.float32]
-Job = tuple[Audio, str]
+# Audio, Dictation language, and the Live text to update, if this is not
+# the final Transcription.
+Job = tuple[Audio, str, LiveText | None]
 
 
 def microphones() -> tuple[str, dict[str, int]]:
@@ -100,15 +102,18 @@ class Recorder:
         stream, self._stream = self._stream, None
         stream.stop()  # type: ignore[attr-defined]
         stream.close()  # type: ignore[attr-defined]
-        if not self._chunks:
-            return np.zeros(0, np.float32)
-        return np.concatenate(self._chunks)
+        return self.so_far()
+
+    def so_far(self) -> Audio:
+        # Copy the list: the audio thread may append to it meanwhile.
+        return np.concatenate([np.zeros(0, np.float32), *self._chunks])
 
 
 class Transcripts(QObject):
     """Hands Transcripts from the worker thread to the main thread."""
 
     ready = Signal(str, float)
+    live = Signal(object)
 
 
 def speech_model_path() -> str:
@@ -122,6 +127,48 @@ def speech_model_path() -> str:
         return snapshot_download(SPEECH_MODEL)
 
 
+class QuickWhisper:
+    """One greedy pass for Live text, up to 30 s of audio.
+
+    About twice as fast as mlx_whisper.transcribe, which encodes the audio
+    a second time to detect the language.
+    """
+
+    def __init__(self, model_path: str) -> None:
+        self._path = model_path
+        self.heard: set[str] = set()  # languages the user speaks
+
+    def __call__(self, audio: Audio, language: str) -> str:
+        import mlx.core as mx
+        from mlx_whisper.audio import (
+            N_FRAMES,
+            N_SAMPLES,
+            log_mel_spectrogram,
+            pad_or_trim,
+        )
+        from mlx_whisper.decoding import DecodingOptions, decode
+        from mlx_whisper.transcribe import ModelHolder
+
+        model = ModelHolder.get_model(self._path, mx.float16)
+        mel = log_mel_spectrogram(
+            audio, n_mels=model.dims.n_mels, padding=N_SAMPLES
+        )
+        mel = pad_or_trim(mel, N_FRAMES, axis=-2).astype(mx.float16)
+        features = model.encoder(mel[None])[0]
+        if not language:
+            _, odds = model.detect_language(features)
+            # A word or two is too little to tell: Russian came out as
+            # Portuguese. Choose among languages heard before.
+            if len(audio) < 3 * SAMPLE_RATE and self.heard:
+                language = max(self.heard, key=odds.get)
+            else:
+                language = max(odds, key=odds.get)
+                if len(audio) >= 3 * SAMPLE_RATE:
+                    self.heard.add(language)
+        options = DecodingOptions(language=language, without_timestamps=True)
+        return str(decode(model, features, options).text).strip()
+
+
 def transcribe_forever(jobs: "queue.Queue[Job]", out: Transcripts) -> None:
     # MLX arrays belong to the thread that made them, so loading and
     # Transcription share this one thread.
@@ -132,8 +179,13 @@ def transcribe_forever(jobs: "queue.Queue[Job]", out: Transcripts) -> None:
     silence = np.zeros(SAMPLE_RATE, np.float32)
     mlx_whisper.transcribe(silence, path_or_hf_repo=model)
     print("Ready.")
+    quick = QuickWhisper(model)
     while True:
-        audio, language = jobs.get()
+        audio, language, live = jobs.get()
+        if live:
+            live.update(audio, partial(quick, language=language))
+            out.live.emit(live)
+            continue
         start = time.perf_counter()
         result = mlx_whisper.transcribe(
             audio, path_or_hf_repo=model, language=language or None
@@ -220,6 +272,7 @@ def main() -> None:
     hold = bool(settings.value("hold", False, type=bool))
     language = str(settings.value("language", ""))
     microphone = str(settings.value("microphone", ""))
+    live_text = bool(settings.value("live_text", True, type=bool))
     keep_history = bool(settings.value("keep_history", True, type=bool))
     data = QStandardPaths.StandardLocation.GenericDataLocation
     history = History(
@@ -283,10 +336,33 @@ def main() -> None:
     )
     macos.make_overlay(int(widget.winId()))
     unregister_escape = None
+    live = LiveText()
+    live_busy = False
+
+    def update_live() -> None:
+        nonlocal live_busy
+        # One try at a time: a slower Mac just updates less often.
+        if not live_busy and dictation.recording:
+            live_busy = True
+            jobs.put((recorder.so_far(), language, live))
+
+    def show_live(updated: LiveText) -> None:
+        nonlocal live_busy
+        live_busy = False
+        # The try may belong to a Dictation that has ended.
+        if dictation.recording and updated is live:
+            widget.live(live.steady, live.draft)
+
+    live_timer = QTimer()
+    live_timer.timeout.connect(update_live)
+    transcripts.live.connect(show_live, Qt.ConnectionType.QueuedConnection)
 
     def start() -> None:
-        nonlocal unregister_escape
+        nonlocal unregister_escape, live
         recorder.start(microphone)
+        live = LiveText()
+        if live_text:
+            live_timer.start(100)
         # Esc is ours only while recording, so other apps keep it.
         unregister_escape = macos.register(
             macos.ESCAPE, 0, dictation.escape, lambda: None
@@ -300,6 +376,7 @@ def main() -> None:
     def finish() -> Audio:
         if unregister_escape:
             unregister_escape()
+        live_timer.stop()
         audio = recorder.stop()
         show_state()
         return audio
@@ -322,7 +399,7 @@ def main() -> None:
         pending += 1
         show_state()
         widget.busy("Transcribing…")
-        jobs.put((audio, language))
+        jobs.put((audio, language, None))
 
     def cancel() -> None:
         finish()
@@ -390,6 +467,11 @@ def main() -> None:
         language = str(value)
         settings.setValue("language", language)
 
+    def pick_live_text(value: object) -> None:
+        nonlocal live_text
+        live_text = bool(value)
+        settings.setValue("live_text", live_text)
+
     def pick_microphone(value: object) -> None:
         nonlocal microphone
         microphone = str(value)
@@ -450,6 +532,7 @@ def main() -> None:
     menu.aboutToShow.connect(show_microphones)
     add_choice(menu, "Mode", MODES, hold, pick_mode)
     add_choice(menu, "Language", LANGUAGES, language, pick_language)
+    add_choice(menu, "Live text", ON_OFF, live_text, pick_live_text)
     menu.addSeparator()
     menu.addAction("Settings…", open_settings)
     menu.addAction("Quit Skaz", app.quit)

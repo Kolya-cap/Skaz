@@ -80,7 +80,7 @@ Try dictation on a Mac with Apple Silicon. Until there is an app bundle, start S
 uv run skaz
 ```
 
-Skaz appears in the menu bar as a ring. Press Option+Shift+Space, speak, and press it again: the text goes to the clipboard. While you speak, a small panel at the top of the screen shows the sound level; click it to stop, or drag it elsewhere. The menu shows which microphone records, and you can pick another one just for Skaz, for example the MacBook microphone while you listen on AirPods. There you can also switch to holding the keys while you speak and pick the language. To use another hotkey, open Settings… in the menu.
+Skaz appears in the menu bar as a ring. Press Option+Shift+Space, speak, and press it again: the text goes to the clipboard. While you speak, a small panel at the top of the screen shows the sound level and the text so far (Live text in the menu turns the text off); click it to stop, or drag it elsewhere. The menu shows which microphone records, and you can pick another one just for Skaz, for example the MacBook microphone while you listen on AirPods. There you can also switch to holding the keys while you speak and pick the language. To use another hotkey, open Settings… in the menu.
 
 To keep Skaz running after you close the terminal, start it in the background instead. Quit it from its menu.
 

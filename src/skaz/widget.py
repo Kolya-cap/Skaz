@@ -5,7 +5,7 @@ from collections import deque
 from collections.abc import Callable
 from typing import override
 
-from PySide6.QtCore import QPoint, QRectF, QSettings, Qt, QTimer
+from PySide6.QtCore import QPoint, QPointF, QRectF, QSettings, Qt, QTimer
 from PySide6.QtGui import (
     QColor,
     QCursor,
@@ -14,10 +14,13 @@ from PySide6.QtGui import (
     QMouseEvent,
     QPainter,
     QPaintEvent,
+    QTextCharFormat,
+    QTextLayout,
 )
 from PySide6.QtWidgets import QWidget
 
-WIDTH, HEIGHT = 280, 48
+WIDTH, HEIGHT = 340, 48
+LINE, MAX_LINES = 19, 4  # Live text below the level bars
 BARS = 16
 FLASH_MS = 1200
 LOUD = 0.1  # RMS that fills a level bar
@@ -52,6 +55,8 @@ class Widget(QWidget):
         self._levels: deque[float] = deque(maxlen=BARS)
         self._started = 0.0  # 0 when not recording
         self._text = self._detail = ""
+        self._live: QTextLayout | None = None
+        self._top = 0  # where the user wants the top edge
         self._press: QPoint | None = None
         self._origin = QPoint()
         self._dragged = False
@@ -67,6 +72,33 @@ class Widget(QWidget):
         self._show("", microphone)
         self._tick.start(33)
 
+    def live(self, steady: str, draft: str) -> None:
+        """Show Live text; the draft is dimmed because it may change."""
+        text = f"{steady} {draft}".strip()
+        if not text:
+            return
+        layout = QTextLayout(text, QFont(self.font().family(), 13))
+        dim = QTextLayout.FormatRange()
+        dim.start, dim.length = len(text) - len(draft), len(draft)
+        dim.format = QTextCharFormat()
+        dim.format.setForeground(QColor(255, 255, 255, 140))
+        layout.setFormats([dim])
+        layout.beginLayout()
+        while (line := layout.createLine()).isValid():
+            line.setLineWidth(WIDTH - 40)
+            line.setPosition(QPointF(0, (layout.lineCount() - 1) * LINE))
+        layout.endLayout()
+        self._live = layout
+        lines = min(layout.lineCount(), MAX_LINES)
+        # Only grow during a Dictation, so the panel does not jump.
+        self._resize(max(self.height(), HEIGHT + lines * LINE + 10))
+        self.update()
+
+    def _resize(self, height: int) -> None:
+        self.setFixedSize(WIDTH, height)
+        bottom = self.screen().availableGeometry().bottom()
+        self.move(self.x(), min(self._top, bottom - height))
+
     def busy(self, text: str) -> None:
         self._show(text, "")
 
@@ -80,9 +112,13 @@ class Widget(QWidget):
             self._tick.stop()
         self._text, self._detail = text, detail
         self._hide.stop()
+        self._live = None
         if not self.isVisible():
-            self.move(self._home())
-            self.show()
+            home = self._home()
+            self._top = home.y()
+            self.move(home)
+        self._resize(HEIGHT)
+        self.show()
         self.update()
 
     def _home(self) -> QPoint:
@@ -130,13 +166,20 @@ class Widget(QWidget):
             p.setPen(gray)
             p.setFont(QFont(p.font().family(), 10))
             name = p.fontMetrics().elidedText(
-                self._detail, Qt.TextElideMode.ElideRight, 100
+                self._detail, Qt.TextElideMode.ElideRight, 156
             )
             p.drawText(
-                QRectF(166, 0, 100, HEIGHT),
+                QRectF(166, 0, 156, HEIGHT),
                 Qt.AlignmentFlag.AlignVCenter,
                 name,
             )
+            if self._live:
+                hidden = max(0, self._live.lineCount() - MAX_LINES)
+                p.setPen(white)
+                for i in range(hidden, self._live.lineCount()):
+                    self._live.lineAt(i).draw(
+                        p, QPointF(20, HEIGHT - 4 - hidden * LINE)
+                    )
             return
         p.setPen(white)
         p.setFont(QFont(p.font().family(), 13))
@@ -173,6 +216,7 @@ class Widget(QWidget):
         self._dragged = self._dragged or delta.manhattanLength() > 3
         if self._dragged:
             self.move(self._origin + delta)
+            self._top = self.y()
 
     @override
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:

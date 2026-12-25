@@ -7,6 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follo
 
 ### Added
 
+- Live text: the Widget shows what you have said so far while you speak. Dimmed words may still change. The clipboard still gets one full Transcription at the end. Turn it off in the menu.
 - History: the last 10 Transcripts in the menu; click one to copy it again. Kept in a file only the user can read; Keep History turns it off, Clear History deletes it.
 - Dictation for macOS: `uv run skaz` records while you toggle or hold Option+Shift+Space, transcribes with Whisper large-v3-turbo and copies the Transcript to the clipboard. Esc cancels.
 - Menu bar icon with Mode (Toggle or Hold) and Language (detect automatically, Russian, English). The choice is kept between launches. No Dock icon.

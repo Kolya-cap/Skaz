@@ -58,6 +58,10 @@ _Avoid_: test, eval
 The small floating panel shown on top of all windows only while a Dictation is in progress.
 _Avoid_: overlay, popup, HUD
 
+**Live text**:
+The text shown in the Widget while the user is still speaking. It may change and never reaches the clipboard; the Transcript does.
+_Avoid_: preview, partial transcript, subtitles
+
 **History**:
 The most recent Transcripts, kept only on this computer so they can be copied again.
 _Avoid_: log, journal
