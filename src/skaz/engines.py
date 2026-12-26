@@ -19,6 +19,8 @@ from skaz.dictation import (
 from skaz.live import RATE, LiveText, StreamText
 
 LONGEST = 30 * RATE  # the most Parakeet gets at once
+# Freed memory MLX may keep for reuse, in bytes. Its own limit is gigabytes.
+SPARE_MEMORY = 256 * 1024**2
 
 
 class Live(Protocol):
@@ -196,6 +198,9 @@ ENGINES: dict[str, Callable[[str], Engine]] = {
 
 def load(key: str, path: str) -> Engine:
     """Load a Speech model and run it once, so the first Dictation is fast."""
+    import mlx.core as mx
+
+    mx.set_cache_limit(SPARE_MEMORY)
     engine = ENGINES[key](path)
     engine.transcribe(np.zeros(RATE, np.float32), "")
     return engine
