@@ -3,12 +3,13 @@
 import queue
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from PySide6.QtCore import QObject, Qt, Signal
 
 from skaz import engines, models
 from skaz.dictation import Audio
+from skaz.recorder import SAMPLE_RATE
 
 
 @dataclass
@@ -30,6 +31,16 @@ class Speech:
     audio: Audio
     language: str
     session: LiveSession | None = None  # None: the final Transcription
+    asked: float = field(default_factory=time.perf_counter)
+
+
+@dataclass
+class Result:
+    text: str
+    model: str
+    speech: float  # seconds spoken
+    wait: float  # seconds since the user stopped speaking
+    failed: bool
 
 
 @dataclass
@@ -41,7 +52,7 @@ class State:
 
 class ModelManager(QObject):
     changed = Signal(str)  # key of the model whose state changed
-    ready = Signal(str, float)  # Transcript, seconds it took
+    ready = Signal(object)  # Result of a final Transcription
     live = Signal(object)  # LiveSession with new text
     _progress = Signal(str, float)
     _downloaded = Signal(str, str)  # key, error
@@ -150,6 +161,7 @@ class ModelManager(QObject):
         # MLX arrays belong to the thread that made them, so loading and
         # Transcription share this one thread.
         engine: engines.Engine | None = None
+        model = ""
         while True:
             job = self._jobs.get()
             if isinstance(job, Load):
@@ -163,19 +175,32 @@ class ModelManager(QObject):
                     print("Could not load the Speech model.")
                     self._loaded.emit(job.key, f"Could not load: {problem}")
                     continue
+                model = job.key
                 print("Ready.")
                 self._loaded.emit(job.key, "")
             elif job.session:
-                if engine:
-                    if job.session.engine is not engine:
-                        job.session.engine = engine
-                        job.session.text = engine.live(job.language)
-                    if job.session.text:
-                        job.session.text.update(job.audio)
+                try:
+                    self._update_live(engine, job, job.session)
+                except Exception as problem:  # the final one may still work
+                    print(f"Live text failed: {type(problem).__name__}")
                 self.live.emit(job.session)
             else:
-                start = time.perf_counter()
-                text = ""
-                if engine:
-                    text = engine.transcribe(job.audio, job.language)
-                self.ready.emit(text, time.perf_counter() - start)
+                text, failed = "", False
+                try:
+                    if engine:
+                        text = engine.transcribe(job.audio, job.language)
+                except Exception as problem:  # keep Skaz running
+                    print(f"Transcription failed: {type(problem).__name__}")
+                    failed = True
+                wait = time.perf_counter() - job.asked
+                speech = len(job.audio) / SAMPLE_RATE
+                self.ready.emit(Result(text, model, speech, wait, failed))
+
+    def _update_live(
+        self, engine: engines.Engine | None, job: Speech, session: LiveSession
+    ) -> None:
+        if engine and session.engine is not engine:
+            session.engine = engine
+            session.text = engine.live(job.language)
+        if engine and session.text:
+            session.text.update(job.audio)

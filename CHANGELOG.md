@@ -7,6 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follo
 
 ### Added
 
+- Stats in the menu: Dictations, time spoken, usual wait and failures for each Speech model. Only numbers, only on this computer.
 - Model catalog in Settings: download, switch and delete Whisper large-v3-turbo, GigaAM v4 and Parakeet v3. GigaAM shows Live text word by word.
 - Live text: the Widget shows what you have said so far while you speak. Dimmed words may still change. The clipboard still gets one full Transcription at the end. Turn it off in the menu.
 - History: the last 10 Transcripts in the menu; click one to copy it again. Kept in a file only the user can read; Settings turn it off, Clear History deletes it.
@@ -26,6 +27,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follo
 
 ### Fixed
 
+- If the Speech model fails during a Dictation, Skaz says so and keeps working.
 - Skaz no longer freezes with the microphone on when a Dictation ends. PortAudio could deadlock while stopping.
 - When Whisper gets stuck and repeats one word or syllable dozens of times, only three repeats are kept.
 - A silent Recording no longer puts text Whisper invented, such as "Thank you.", on the clipboard.
