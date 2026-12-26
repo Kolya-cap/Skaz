@@ -5,195 +5,35 @@ Lives in the menu bar and shows the Widget during a Dictation.
 
 import argparse
 import math
-import os
-import queue
 import signal
 import sys
-import threading
-import time
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 
-import numpy as np
 from PySide6.QtCore import (
-    QObject,
     QPointF,
     QSettings,
     QStandardPaths,
     Qt,
     QTimer,
-    Signal,
 )
 from PySide6.QtGui import QAction, QActionGroup, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
-from skaz.dictation import Audio, Dictation, collapse_loops, is_silent
+from skaz.dictation import Audio, Dictation, is_silent
 from skaz.history import History
-from skaz.live import LiveText
-from skaz.settings_window import SettingsWindow
+from skaz.model_manager import LiveSession, ModelManager, Speech
+from skaz.models import CATALOG
+from skaz.models_box import ModelsBox
+from skaz.recorder import SAMPLE_RATE, Recorder, microphones
+from skaz.settings_window import HotkeyBox, SettingsWindow
 from skaz.widget import Widget
 
-SAMPLE_RATE = 16_000
-SPEECH_MODEL = "mlx-community/whisper-large-v3-turbo"
 MIN_SECONDS = 0.3
 MODES = {"Press to start, press to stop": False, "Hold while speaking": True}
 ON_OFF = {"On": True, "Off": False}
 LANGUAGES = {"Detect automatically": "", "Russian": "ru", "English": "en"}
-
-# Audio, Dictation language, and the Live text to update, if this is not
-# the final Transcription.
-Job = tuple[Audio, str, LiveText | None]
-
-
-def microphones() -> tuple[str, dict[str, int]]:
-    """The system's default input and every input by name, re-read now."""
-    import sounddevice as sd
-
-    # PortAudio lists devices once at start. Re-reading (5 ms) follows
-    # microphones plugged in or picked in system settings since then.
-    sd._terminate()
-    sd._initialize()
-    inputs = {
-        str(d["name"]): int(d["index"])
-        for d in sd.query_devices()
-        if d["max_input_channels"] > 0
-    }
-    try:
-        default = str(sd.query_devices(kind="input")["name"])
-    except (sd.PortAudioError, ValueError):
-        default = ""
-    return default, inputs
-
-
-class Recorder:
-    """Captures the microphone between start() and stop()."""
-
-    def __init__(self) -> None:
-        self._chunks: list[Audio] = []
-        self._stream: object = None
-        self.microphone = ""
-        self.level = 0.0  # loudness of the latest audio block, RMS
-
-    def _capture(self, data: Audio, *_: object) -> None:
-        self._chunks.append(data[:, 0].copy())
-        self.level = float(np.sqrt((data**2).mean()))
-
-    def start(self, choice: str) -> None:
-        """Record from the chosen microphone, or the system's default when
-        the choice is empty or not connected."""
-        import sounddevice as sd
-
-        self._chunks = []
-        self.level = 0.0
-        default, inputs = microphones()
-        self.microphone = choice if choice in inputs else default
-        stream = sd.InputStream(
-            device=inputs.get(self.microphone),
-            samplerate=SAMPLE_RATE,
-            channels=1,
-            dtype="float32",
-            callback=self._capture,
-        )
-        stream.start()
-        self._stream = stream
-
-    def stop(self) -> Audio:
-        stream, self._stream = self._stream, None
-        stream.stop()  # type: ignore[attr-defined]
-        stream.close()  # type: ignore[attr-defined]
-        return self.so_far()
-
-    def so_far(self) -> Audio:
-        # Copy the list: the audio thread may append to it meanwhile.
-        return np.concatenate([np.zeros(0, np.float32), *self._chunks])
-
-
-class Transcripts(QObject):
-    """Hands Transcripts from the worker thread to the main thread."""
-
-    ready = Signal(str, float)
-    live = Signal(object)
-
-
-def speech_model_path() -> str:
-    from huggingface_hub import snapshot_download
-
-    # Use the downloaded copy without going online (ADR 0002).
-    try:
-        return snapshot_download(SPEECH_MODEL, local_files_only=True)
-    except FileNotFoundError:
-        print("Downloading the Speech model, about 1.6 GB, only once...")
-        return snapshot_download(SPEECH_MODEL)
-
-
-class QuickWhisper:
-    """One greedy pass for Live text, up to 30 s of audio.
-
-    About twice as fast as mlx_whisper.transcribe, which encodes the audio
-    a second time to detect the language.
-    """
-
-    def __init__(self, model_path: str) -> None:
-        self._path = model_path
-        self.heard: set[str] = set()  # languages the user speaks
-
-    def __call__(self, audio: Audio, language: str) -> str:
-        import mlx.core as mx
-        from mlx_whisper.audio import (
-            N_FRAMES,
-            N_SAMPLES,
-            log_mel_spectrogram,
-            pad_or_trim,
-        )
-        from mlx_whisper.decoding import DecodingOptions, decode
-        from mlx_whisper.transcribe import ModelHolder
-
-        model = ModelHolder.get_model(self._path, mx.float16)
-        mel = log_mel_spectrogram(
-            audio, n_mels=model.dims.n_mels, padding=N_SAMPLES
-        )
-        mel = pad_or_trim(mel, N_FRAMES, axis=-2).astype(mx.float16)
-        features = model.encoder(mel[None])[0]
-        if not language:
-            _, odds = model.detect_language(features)
-            # A word or two is too little to tell: Russian came out as
-            # Portuguese. Choose among languages heard before.
-            if len(audio) < 3 * SAMPLE_RATE and self.heard:
-                language = max(self.heard, key=odds.get)
-            else:
-                language = max(odds, key=odds.get)
-                if len(audio) >= 3 * SAMPLE_RATE:
-                    self.heard.add(language)
-        options = DecodingOptions(language=language, without_timestamps=True)
-        text = str(decode(model, features, options).text)
-        return collapse_loops(text).strip()
-
-
-def transcribe_forever(jobs: "queue.Queue[Job]", out: Transcripts) -> None:
-    # MLX arrays belong to the thread that made them, so loading and
-    # Transcription share this one thread.
-    import mlx_whisper
-
-    print("Loading the Speech model...")
-    model = speech_model_path()
-    silence = np.zeros(SAMPLE_RATE, np.float32)
-    mlx_whisper.transcribe(silence, path_or_hf_repo=model)
-    print("Ready.")
-    quick = QuickWhisper(model)
-    while True:
-        audio, language, live = jobs.get()
-        if live:
-            live.update(audio, partial(quick, language=language))
-            out.live.emit(live)
-            continue
-        start = time.perf_counter()
-        result = mlx_whisper.transcribe(
-            audio, path_or_hf_repo=model, language=language or None
-        )
-        seconds = time.perf_counter() - start
-        text = collapse_loops(str(result["text"])).strip()
-        out.ready.emit(text, seconds)
 
 
 def draw_icon(state: str) -> QIcon:
@@ -230,8 +70,10 @@ def add_choice(
     options: dict[str, bool] | dict[str, str],
     current: object,
     pick: Callable[[object], None],
-) -> None:
-    fill_choice(menu.addMenu(title), options, current, pick)
+) -> QMenu:
+    submenu = menu.addMenu(title)
+    fill_choice(submenu, options, current, pick)
+    return submenu
 
 
 def fill_choice(
@@ -258,8 +100,6 @@ def main() -> None:
 
     from skaz import macos
 
-    # Network is used only to download the Speech model (ADR 0002).
-    os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
     macos.prepare_app()
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
@@ -305,11 +145,7 @@ def main() -> None:
         state = "transcribing" if pending else "idle"
         tray.setIcon(icons["recording" if dictation.recording else state])
 
-    transcripts = Transcripts()
-    jobs: queue.Queue[Job] = queue.Queue()
-    threading.Thread(
-        target=transcribe_forever, args=(jobs, transcripts), daemon=True
-    ).start()
+    manager = ModelManager()
 
     def copy_to_clipboard(text: str, seconds: float) -> None:
         nonlocal pending
@@ -328,7 +164,7 @@ def main() -> None:
         if not dictation.recording:
             widget.flash("✓ Copied", "Paste with Cmd+V")
 
-    transcripts.ready.connect(
+    manager.ready.connect(
         copy_to_clipboard, Qt.ConnectionType.QueuedConnection
     )
 
@@ -338,7 +174,7 @@ def main() -> None:
     )
     macos.make_overlay(int(widget.winId()))
     unregister_escape = None
-    live = LiveText()
+    live = LiveSession()
     live_busy = False
 
     def update_live() -> None:
@@ -346,23 +182,27 @@ def main() -> None:
         # One try at a time: a slower Mac just updates less often.
         if not live_busy and dictation.recording:
             live_busy = True
-            jobs.put((recorder.so_far(), language, live))
+            manager.put(Speech(recorder.so_far(), language, live))
 
-    def show_live(updated: LiveText) -> None:
+    def show_live(updated: LiveSession) -> None:
         nonlocal live_busy
         live_busy = False
         # The try may belong to a Dictation that has ended.
-        if dictation.recording and updated is live:
-            widget.live(live.steady, live.draft)
+        if dictation.recording and updated is live and live.text:
+            widget.live(live.text.steady, live.text.draft)
 
     live_timer = QTimer()
     live_timer.timeout.connect(update_live)
-    transcripts.live.connect(show_live, Qt.ConnectionType.QueuedConnection)
+    manager.live.connect(show_live, Qt.ConnectionType.QueuedConnection)
 
     def start() -> None:
         nonlocal unregister_escape, live
+        if not manager.usable():
+            dictation.recording = False
+            widget.flash("No Speech model yet", "See Settings in the menu")
+            return
         recorder.start(microphone)
-        live = LiveText()
+        live = LiveSession()
         if live_text:
             live_timer.start(100)
         # Esc is ours only while recording, so other apps keep it.
@@ -401,7 +241,7 @@ def main() -> None:
         pending += 1
         show_state()
         widget.busy("Transcribing…")
-        jobs.put((audio, language, None))
+        manager.put(Speech(audio, language))
 
     def cancel() -> None:
         finish()
@@ -450,8 +290,19 @@ def main() -> None:
     error = register_hotkey(hotkey[0], hotkey[1])
     if error:
         raise SystemExit(f"{hotkey[2]}: {error} Quit the other Skaz?")
+
+    def pick_keep_history(keep: bool) -> None:
+        nonlocal keep_history
+        keep_history = keep
+        settings.setValue("keep_history", keep)
+        if not keep:
+            history.clear()
+
     settings_window = SettingsWindow(
-        hotkey[2], pause_hotkey, apply_hotkey, resume_hotkey
+        HotkeyBox(hotkey[2], pause_hotkey, apply_hotkey, resume_hotkey),
+        ModelsBox(manager),
+        keep_history,
+        pick_keep_history,
     )
 
     def open_settings() -> None:
@@ -483,13 +334,6 @@ def main() -> None:
         QApplication.clipboard().setText(text)
         print(f"Copied {len(text)} characters from History.")
 
-    def pick_keep_history(keep: bool) -> None:
-        nonlocal keep_history
-        keep_history = keep
-        settings.setValue("keep_history", keep)
-        if not keep:
-            history.clear()
-
     menu = QMenu()
     hint = menu.addAction(f"{hotkey[2]} to dictate")
     hint.setEnabled(False)
@@ -503,12 +347,9 @@ def main() -> None:
             label = line if len(line) <= 40 else line[:39] + "…"
             history_menu.addAction(label, partial(copy_again, text))
         if not history.items:
-            history_menu.addAction("No Transcripts yet").setEnabled(False)
+            empty = "No Transcripts yet" if keep_history else "History is off"
+            history_menu.addAction(empty).setEnabled(False)
         history_menu.addSeparator()
-        keep = history_menu.addAction("Keep History")
-        keep.setCheckable(True)
-        keep.setChecked(keep_history)
-        keep.toggled.connect(pick_keep_history)
         clear = history_menu.addAction("Clear History", history.clear)
         clear.setEnabled(bool(history.items))
 
@@ -533,14 +374,37 @@ def main() -> None:
     show_microphones()
     menu.aboutToShow.connect(show_microphones)
     add_choice(menu, "Mode", MODES, hold, pick_mode)
-    add_choice(menu, "Language", LANGUAGES, language, pick_language)
+    language_menu = add_choice(
+        menu, "Language", LANGUAGES, language, pick_language
+    )
     add_choice(menu, "Live text", ON_OFF, live_text, pick_live_text)
     menu.addSeparator()
     menu.addAction("Settings…", open_settings)
     menu.addAction("Quit Skaz", app.quit)
+
+    def on_model_change(key: str) -> None:
+        if key != manager.active or manager.states[key].kind != "active":
+            return
+        settings.setValue("speech_model", key)
+        # The other models always detect the language themselves.
+        picks = CATALOG[key].picks_language
+        language_menu.setEnabled(picks)
+        language_menu.setTitle("Language" if picks else "Language: automatic")
+
+    manager.changed.connect(on_model_change)
+    here = [k for k, s in manager.states.items() if s.kind == "ready"]
+    chosen = str(settings.value("speech_model", "whisper"))
+    if chosen in here:
+        manager.use(chosen)
+    elif here:
+        manager.use(here[0])
+    else:
+        manager.download(chosen if chosen in CATALOG else "whisper")
+        open_settings()
     tray.setContextMenu(menu)
     tray.show()
 
     print(f"Skaz is in the menu bar. {hotkey[2]} to dictate.")
     app.exec()
+    manager.close()
     print("Bye.")

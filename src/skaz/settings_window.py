@@ -1,4 +1,4 @@
-"""The Settings window. For now it holds only the Hotkey."""
+"""The Settings window: Hotkey, Speech models and History."""
 
 from collections.abc import Callable
 from typing import override
@@ -6,7 +6,7 @@ from typing import override
 from PySide6.QtCore import QKeyCombination, Qt, QTimer
 from PySide6.QtGui import QFocusEvent, QKeyEvent, QKeySequence
 from PySide6.QtWidgets import (
-    QHBoxLayout,
+    QCheckBox,
     QLabel,
     QPushButton,
     QVBoxLayout,
@@ -133,7 +133,7 @@ class HotkeyButton(QPushButton):
         self._calm.start(SAVED_MS)
 
 
-class SettingsWindow(QWidget):
+class HotkeyBox(QWidget):
     def __init__(
         self,
         label: str,
@@ -142,14 +142,37 @@ class SettingsWindow(QWidget):
         resume: Callable[[], None],
     ) -> None:
         super().__init__()
-        self.setWindowTitle("Skaz Settings")
         status = QLabel()
         status.setWordWrap(True)
-        row = QHBoxLayout()
-        row.addWidget(QLabel("Hotkey:"))
-        row.addWidget(HotkeyButton(label, pause, apply, resume, status))
-        row.addStretch()
         layout = QVBoxLayout(self)
-        layout.addLayout(row)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(HotkeyButton(label, pause, apply, resume, status))
         layout.addWidget(status)
-        self.setFixedWidth(420)
+
+
+class SettingsWindow(QWidget):
+    def __init__(
+        self,
+        hotkey: QWidget,
+        models: QWidget,
+        keep_history: bool,
+        pick_keep_history: Callable[[bool], None],
+    ) -> None:
+        super().__init__()
+        self.setWindowTitle("Skaz Settings")
+        keep = QCheckBox("Keep the last 10 texts so you can copy them again")
+        keep.setChecked(keep_history)
+        keep.toggled.connect(pick_keep_history)
+        hint = QLabel("Turning this off deletes the texts kept so far.")
+        hint.setStyleSheet("color: #8e8e93; font-size: 11px;")
+        layout = QVBoxLayout(self)
+        layout.setSpacing(8)
+        for title, parts in (
+            ("Hotkey", [hotkey]),
+            ("Speech models", [models]),
+            ("History", [keep, hint]),
+        ):
+            layout.addWidget(QLabel(f"<h3>{title}</h3>"))
+            for part in parts:
+                layout.addWidget(part)
+        self.setFixedWidth(520)
