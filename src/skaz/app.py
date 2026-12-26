@@ -8,6 +8,7 @@ import math
 import signal
 import sys
 from collections.abc import Callable
+from datetime import date
 from functools import partial
 from pathlib import Path
 
@@ -19,15 +20,17 @@ from PySide6.QtCore import (
     QTimer,
 )
 from PySide6.QtGui import QAction, QActionGroup, QIcon, QPainter, QPixmap
-from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
+from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
 
 from skaz.dictation import Audio, Dictation, is_silent
 from skaz.history import History
-from skaz.model_manager import LiveSession, ModelManager, Speech
+from skaz.model_manager import LiveSession, ModelManager, Result, Speech
 from skaz.models import CATALOG
 from skaz.models_box import ModelsBox
 from skaz.recorder import SAMPLE_RATE, Recorder, microphones
 from skaz.settings_window import HotkeyBox, SettingsWindow
+from skaz.stats import Entry, Stats
+from skaz.stats_window import StatsWindow
 from skaz.widget import Widget
 
 MIN_SECONDS = 0.3
@@ -117,9 +120,9 @@ def main() -> None:
     live_text = bool(settings.value("live_text", True, type=bool))
     keep_history = bool(settings.value("keep_history", True, type=bool))
     data = QStandardPaths.StandardLocation.GenericDataLocation
-    history = History(
-        Path(QStandardPaths.writableLocation(data)) / "Skaz" / "history.json"
-    )
+    folder = Path(QStandardPaths.writableLocation(data)) / "Skaz"
+    history = History(folder / "history.json")
+    stats = Stats(folder / "stats.jsonl")
     default_hotkey = (macos.SPACE, macos.OPTION | macos.SHIFT, "⌥⇧Space")
     hotkey = (
         int(str(settings.value("hotkey_key", default_hotkey[0]))),
@@ -147,10 +150,25 @@ def main() -> None:
 
     manager = ModelManager()
 
-    def copy_to_clipboard(text: str, seconds: float) -> None:
+    def copy_to_clipboard(result: Result) -> None:
         nonlocal pending
         pending -= 1
         show_state()
+        text = result.text
+        outcome = "copied" if text else "nothing"
+        stats.add(
+            Entry(
+                day=date.today().isoformat(),
+                model=result.model,
+                speech=round(result.speech, 1),
+                wait=round(result.wait, 2),
+                outcome="failed" if result.failed else outcome,
+            )
+        )
+        if result.failed:
+            if not dictation.recording:
+                widget.flash("Transcription failed", "Please try again")
+            return
         if not text:
             print("Nothing recognized.")
             if not dictation.recording:
@@ -160,7 +178,7 @@ def main() -> None:
         if keep_history:
             history.add(text)
         # Never print the Transcript itself (AGENTS.md).
-        print(f"Copied {len(text)} characters in {seconds:.1f} s.")
+        print(f"Copied {len(text)} characters in {result.wait:.1f} s.")
         if not dictation.recording:
             widget.flash("✓ Copied", "Paste with Cmd+V")
 
@@ -305,11 +323,20 @@ def main() -> None:
         pick_keep_history,
     )
 
-    def open_settings() -> None:
-        settings_window.show()
-        settings_window.raise_()
+    stats_window = StatsWindow(stats)
+
+    def bring_up(window: QWidget) -> None:
+        window.show()
+        window.raise_()
         macos.activate()
-        settings_window.activateWindow()
+        window.activateWindow()
+
+    def open_settings() -> None:
+        bring_up(settings_window)
+
+    def open_stats() -> None:
+        stats_window.refresh()
+        bring_up(stats_window)
 
     def pick_mode(value: object) -> None:
         dictation.hold = bool(value)
@@ -379,6 +406,7 @@ def main() -> None:
     )
     add_choice(menu, "Live text", ON_OFF, live_text, pick_live_text)
     menu.addSeparator()
+    menu.addAction("Stats…", open_stats)
     menu.addAction("Settings…", open_settings)
     menu.addAction("Quit Skaz", app.quit)
 
