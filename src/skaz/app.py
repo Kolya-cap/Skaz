@@ -11,7 +11,6 @@ from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 
-import numpy as np
 from PySide6.QtCore import (
     QPointF,
     QSettings,
@@ -27,77 +26,14 @@ from skaz.history import History
 from skaz.model_manager import LiveSession, ModelManager, Speech
 from skaz.models import CATALOG
 from skaz.models_box import ModelsBox
+from skaz.recorder import SAMPLE_RATE, Recorder, microphones
 from skaz.settings_window import HotkeyBox, SettingsWindow
 from skaz.widget import Widget
 
-SAMPLE_RATE = 16_000
 MIN_SECONDS = 0.3
 MODES = {"Press to start, press to stop": False, "Hold while speaking": True}
 ON_OFF = {"On": True, "Off": False}
 LANGUAGES = {"Detect automatically": "", "Russian": "ru", "English": "en"}
-
-
-def microphones() -> tuple[str, dict[str, int]]:
-    """The system's default input and every input by name, re-read now."""
-    import sounddevice as sd
-
-    # PortAudio lists devices once at start. Re-reading (5 ms) follows
-    # microphones plugged in or picked in system settings since then.
-    sd._terminate()
-    sd._initialize()
-    inputs = {
-        str(d["name"]): int(d["index"])
-        for d in sd.query_devices()
-        if d["max_input_channels"] > 0
-    }
-    try:
-        default = str(sd.query_devices(kind="input")["name"])
-    except (sd.PortAudioError, ValueError):
-        default = ""
-    return default, inputs
-
-
-class Recorder:
-    """Captures the microphone between start() and stop()."""
-
-    def __init__(self) -> None:
-        self._chunks: list[Audio] = []
-        self._stream: object = None
-        self.microphone = ""
-        self.level = 0.0  # loudness of the latest audio block, RMS
-
-    def _capture(self, data: Audio, *_: object) -> None:
-        self._chunks.append(data[:, 0].copy())
-        self.level = float(np.sqrt((data**2).mean()))
-
-    def start(self, choice: str) -> None:
-        """Record from the chosen microphone, or the system's default when
-        the choice is empty or not connected."""
-        import sounddevice as sd
-
-        self._chunks = []
-        self.level = 0.0
-        default, inputs = microphones()
-        self.microphone = choice if choice in inputs else default
-        stream = sd.InputStream(
-            device=inputs.get(self.microphone),
-            samplerate=SAMPLE_RATE,
-            channels=1,
-            dtype="float32",
-            callback=self._capture,
-        )
-        stream.start()
-        self._stream = stream
-
-    def stop(self) -> Audio:
-        stream, self._stream = self._stream, None
-        stream.stop()  # type: ignore[attr-defined]
-        stream.close()  # type: ignore[attr-defined]
-        return self.so_far()
-
-    def so_far(self) -> Audio:
-        # Copy the list: the audio thread may append to it meanwhile.
-        return np.concatenate([np.zeros(0, np.float32), *self._chunks])
 
 
 def draw_icon(state: str) -> QIcon:

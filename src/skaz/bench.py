@@ -20,9 +20,9 @@ import numpy.typing as npt
 from skaz import engines, models
 from skaz.engines import Engine
 from skaz.models import SpeechModel
+from skaz.recorder import SAMPLE_RATE, Recorder
 
 SAMPLES_DIR = Path.home() / "Skaz-samples"
-SAMPLE_RATE = 16_000
 GROUPS = ("mix", "ru", "en", "free")
 # Marks a free-speech text the owner has not checked yet.
 DRAFT = "FIX: "
@@ -80,17 +80,10 @@ def read_wav(path: Path) -> Audio:
 
 
 def record_clip() -> npt.NDArray[np.int16]:
-    import sounddevice as sd
-
-    chunks: list[npt.NDArray[np.int16]] = []
-    with sd.InputStream(
-        samplerate=SAMPLE_RATE,
-        channels=1,
-        dtype="int16",
-        callback=lambda data, *_: chunks.append(data.copy()),
-    ):
-        input("  Recording... press Enter to stop.")
-    return np.concatenate(chunks)[:, 0]
+    recorder = Recorder()
+    recorder.start("")
+    input("  Recording... press Enter to stop.")
+    return (recorder.stop() * 32767).astype(np.int16)
 
 
 def record() -> None:
