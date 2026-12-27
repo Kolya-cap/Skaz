@@ -7,6 +7,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follo
 
 ### Added
 
+- The app asks for the microphone when it starts, not in the middle of your first Dictation. If macOS blocks the microphone, Skaz says so and opens the right page of System Settings. Before, it said "Heard only silence".
+- The app can start when you log in. It is off until you turn it on in Settings.
 - `mac/build.sh` builds Skaz.app and a disk image for macOS 15 and later on Apple Silicon: about 280 MB, 62 MB to download.
 - Copy diagnostics in the menu: settings, Stats and recent errors as text you can send when something goes wrong. Errors are kept in a small file on this computer, also when Skaz crashes, and never contain your text.
 - Only one Skaz runs at a time. Starting a second one says that Skaz is already in the menu bar.

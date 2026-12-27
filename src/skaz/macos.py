@@ -10,7 +10,9 @@ delivers them on the main thread.
 import ctypes
 import itertools
 import os
+import sys
 from collections.abc import Callable
+from pathlib import Path
 
 _carbon = ctypes.CDLL("/System/Library/Frameworks/Carbon.framework/Carbon")
 
@@ -279,6 +281,41 @@ def make_overlay(view: int) -> None:
     _send_int(window, _sel("setStyleMask:"), mask | nonactivating)
     # CanJoinAllSpaces | FullScreenAuxiliary
     _send_int(window, _sel("setCollectionBehavior:"), 1 | 1 << 8)
+
+
+# Opens System Settings at the list of apps that may use the microphone.
+MICROPHONE_SETTINGS = (
+    "x-apple.systempreferences:com.apple.preference.security"
+    "?Privacy_Microphone"
+)
+
+# Provides SMAppService, the list of apps macOS opens at login.
+ctypes.CDLL(
+    "/System/Library/Frameworks/ServiceManagement.framework/ServiceManagement"
+)
+
+
+def _login_item() -> int | None:
+    service = _objc.objc_getClass(b"SMAppService")
+    item: int | None = _send(service, _sel("mainAppService"))
+    return item
+
+
+def starts_at_login() -> bool:
+    enabled = 1  # SMAppServiceStatusEnabled
+    return bool(_get_int(_login_item(), _sel("status")) == enabled)
+
+
+def start_at_login(on: bool) -> str:
+    """Turn the start at login on or off; returns a problem or ""."""
+    # macOS keeps the path, and a disk image or Downloads may be gone later.
+    if on and "Applications" not in Path(sys.executable).parts:
+        return "First move Skaz to the Applications folder and open it there."
+    action = "registerAndReturnError:" if on else "unregisterAndReturnError:"
+    _send_int(_login_item(), _sel(action), 0)
+    if starts_at_login() == on:
+        return ""
+    return "Change it in System Settings > General > Login Items."
 
 
 def computer() -> str:
