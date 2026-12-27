@@ -1,6 +1,10 @@
-import numpy as np
+from importlib import import_module
+from importlib.util import find_spec
 
-from skaz.engines import ENGINES, LONGEST, pieces
+import numpy as np
+import pytest
+
+from skaz.engines import ENGINES, LONGEST, pieces, skip_word_timings
 from skaz.live import RATE
 from skaz.models import CATALOG
 
@@ -16,3 +20,11 @@ def test_long_recordings_are_cut_at_quiet_moments_without_loss() -> None:
     assert all(len(p) <= LONGEST for p in parts)
     assert len(parts[0]) == 27 * RATE
     assert np.array_equal(np.concatenate(parts), audio)
+
+
+@pytest.mark.skipif(
+    find_spec("mlx_whisper") is None, reason="Apple Silicon only"
+)
+def test_whisper_loads_without_the_packages_skaz_leaves_out() -> None:
+    skip_word_timings()
+    import_module("mlx_whisper")
