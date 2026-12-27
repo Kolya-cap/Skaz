@@ -1,5 +1,6 @@
 import re
 from collections.abc import Callable
+from itertools import pairwise
 
 import numpy as np
 import numpy.typing as npt
@@ -22,6 +23,39 @@ def loudness(audio: Audio) -> Audio:
 def is_silent(audio: Audio) -> bool:
     """Whisper invents text such as "Thank you." on silence, so skip it."""
     return bool(loudness(audio).max(initial=0.0) < SILENCE)
+
+
+def far_stretches(audio: Audio) -> tuple[list[tuple[int, int]], float]:
+    """Where everyone is clearly quieter than the user, for 2 s or more.
+
+    That may be people nearby or the user leaning back, so the caller has to
+    find out. Also returns the loudness from which on it is the user.
+    """
+    levels = loudness(audio)
+    if len(levels) < 20:
+        return [], 0.0
+    # Averaged over 0.5 s: a single loud word at the next table is not enough.
+    levels = np.sqrt(np.convolve(levels**2, np.ones(5) / 5, "same"))
+    limit = float(np.percentile(levels, 95)) / 2
+    margin = 7  # frames around the user's voice that stay with it
+    near = np.flatnonzero(levels >= limit)
+    edges = [-margin - 1, *near.tolist(), len(levels) + margin]
+    stretches = []
+    for before, after in pairwise(edges):
+        start, end = before + margin + 1, after - margin
+        if end - start >= 20:
+            stop = end * FRAME if end < len(levels) else len(audio)
+            stretches.append((start * FRAME, stop))
+    return stretches, limit
+
+
+def without(audio: Audio, stretches: list[tuple[int, int]]) -> Audio:
+    """The audio with half a second of silence in place of each stretch."""
+    parts, last = [], 0
+    for start, end in stretches:
+        parts += [audio[last:start], np.zeros(5 * FRAME, np.float32)]
+        last = end
+    return np.concatenate([*parts, audio[last:]])
 
 
 def collapse_loops(text: str) -> str:

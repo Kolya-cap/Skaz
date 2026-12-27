@@ -37,7 +37,7 @@ Pick a model in Settings: download it, switch to it, delete it. Only one is load
 | Model | Good at | Languages | Download |
 |---|---|---|---|
 | OpenAI Whisper large-v3-turbo (default) | Accuracy, English terms in Russian speech | About 99 | 1.6 GB |
-| Sber GigaAM v4 | Live text word by word, speed | Russian, English | 0.5 GB |
+| Sber GigaAM v4 | Live text word by word, speed, voices in the background | Russian, English | 0.5 GB |
 | NVIDIA Parakeet TDT 0.6B v3 | Speed, many languages | 25, with Greek and Slovak | 2.5 GB |
 
 You can run the benchmark on your own voice. It needs a Mac with Apple Silicon and about 5 GB of disk space for the models:

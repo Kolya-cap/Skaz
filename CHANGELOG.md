@@ -21,6 +21,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follo
 
 ### Changed
 
+- Whisper no longer keeps you waiting up to 10 s in a noisy place: usually 1 s, and as fast as before in a quiet one.
 - Skaz takes less memory: about 2.0 GB instead of 3.2 with Whisper, 1.3 instead of 2.3 with GigaAM, 1.6 instead of 5.1 with Parakeet. The speed is the same.
 - Whisper copies the Transcript about twice as fast for Recordings up to 30 s: about 0.5 s instead of 1 s on an M4 Pro.
 - The Benchmark runs the same engines as the app and needs no extra packages. ONNX Runtime is no longer installed.
@@ -28,6 +29,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follo
 
 ### Fixed
 
+- People talking nearby no longer fill the Transcript with made-up words. Whisper now skips stretches where only others speak in another language, keeps to the languages you use, and no longer guesses when it is unsure. In a simulated cafe with Greek at the next table, word errors fell from 63-102% to 12-25%.
 - If the Speech model fails during a Dictation, Skaz says so and keeps working.
 - Skaz no longer freezes with the microphone on when a Dictation ends. PortAudio could deadlock while stopping.
 - When Whisper gets stuck and repeats one word or syllable dozens of times, only three repeats are kept.
