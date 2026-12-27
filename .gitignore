@@ -25,3 +25,6 @@ models/
 *.m4a
 *.flac
 *.ogg
+
+# Never commit the signing key (ADR 0004)
+*.p12
