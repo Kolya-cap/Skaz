@@ -35,9 +35,15 @@ dev = [
 ]
 
 [tool.uv]
-# mlx-whisper asks for PyTorch (about 550 MB) but uses it only to convert
-# models, which Skaz never does.
-override-dependencies = ["torch; sys_platform == 'never'"]
+# Packages Skaz never uses, about 800 MB. mlx-whisper wants PyTorch to convert
+# models, and numba and scipy to time single words (see engines.py). hf-xet is
+# a second way to download models, turned off in models.py.
+override-dependencies = [
+    "hf-xet; sys_platform == 'never'",
+    "numba; sys_platform == 'never'",
+    "scipy; sys_platform == 'never'",
+    "torch; sys_platform == 'never'",
+]
 
 [tool.uv.sources]
 gigaam-mlx = { git = "https://github.com/aystream/gigaam-mlx", rev = "3cc9699" }

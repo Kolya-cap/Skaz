@@ -25,7 +25,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follo
 - Skaz takes less memory: about 2.0 GB instead of 3.2 with Whisper, 1.3 instead of 2.3 with GigaAM, 1.6 instead of 5.1 with Parakeet. The speed is the same.
 - Whisper copies the Transcript about twice as fast for Recordings up to 30 s: about 0.5 s instead of 1 s on an M4 Pro.
 - The Benchmark runs the same engines as the app and needs no extra packages. ONNX Runtime is no longer installed.
-- PyTorch is no longer installed: Skaz never used it. The development setup shrinks from about 1.7 GB to 1.1 GB.
+- PyTorch, numba and scipy are no longer installed: Skaz never used them. The development setup shrinks from about 1.7 GB to 0.8 GB, and Whisper loads sooner.
 
 ### Fixed
 

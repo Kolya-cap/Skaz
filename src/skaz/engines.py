@@ -4,7 +4,9 @@ MLX arrays belong to the thread that made them: load and use an engine in
 one thread.
 """
 
+import sys
 from collections.abc import Callable
+from types import ModuleType
 from typing import Any, Protocol
 
 import numpy as np
@@ -52,8 +54,20 @@ def pieces(audio: Audio) -> list[Audio]:
     return [*parts, audio]
 
 
+def skip_word_timings() -> None:
+    """Let mlx_whisper load without numba and scipy, which are not installed.
+
+    It needs these 230 MB only to time single words, and Skaz never asks for
+    that.
+    """
+    timing = ModuleType("mlx_whisper.timing")
+    vars(timing)["add_word_timestamps"] = None
+    sys.modules.setdefault(timing.__name__, timing)
+
+
 class Whisper:
     def __init__(self, path: str) -> None:
+        skip_word_timings()
         self._path = path
         self._heard: set[str] = set()  # languages the user speaks
 
