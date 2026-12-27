@@ -7,6 +7,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follo
 
 ### Added
 
+- Copy diagnostics in the menu: settings, Stats and recent errors as text you can send when something goes wrong. Errors are kept in a small file on this computer, also when Skaz crashes, and never contain your text.
+- Only one Skaz runs at a time. Starting a second one says that Skaz is already in the menu bar.
 - Stats in the menu: Dictations, time spoken, usual wait and failures for each Speech model. Only numbers, only on this computer.
 - Model catalog in Settings: download, switch and delete Whisper large-v3-turbo, GigaAM v4 and Parakeet v3. GigaAM shows Live text word by word.
 - Live text: the Widget shows what you have said so far while you speak. Dimmed words may still change. The clipboard still gets one full Transcription at the end. Turn it off in the menu.
@@ -21,6 +23,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follo
 
 ### Changed
 
+- If another app already uses the hotkey, Skaz starts anyway and opens Settings, instead of quitting.
 - Whisper no longer keeps you waiting up to 10 s in a noisy place: usually 1 s, and as fast as before in a quiet one.
 - Skaz takes less memory: about 2.0 GB instead of 3.2 with Whisper, 1.3 instead of 2.3 with GigaAM, 1.6 instead of 5.1 with Parakeet. The speed is the same.
 - Whisper copies the Transcript about twice as fast for Recordings up to 30 s: about 0.5 s instead of 1 s on an M4 Pro.

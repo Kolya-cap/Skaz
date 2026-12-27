@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 
 from PySide6.QtCore import QObject, Qt, Signal
 
-from skaz import engines, models
+from skaz import diagnostics, engines, models
 from skaz.dictation import Audio
 from skaz.recorder import SAMPLE_RATE
 
@@ -154,6 +154,7 @@ class ModelManager(QObject):
             error = str(problem)
         except Exception as problem:  # network or server
             print(f"Download failed: {type(problem).__name__}")
+            diagnostics.record("Download failed", problem)
             error = "Download failed. Check the internet and try again."
         self._downloaded.emit(key, error)
 
@@ -173,6 +174,7 @@ class ModelManager(QObject):
                     engine = engines.load(job.key, job.path)
                 except Exception as problem:  # broken files, no memory
                     print("Could not load the Speech model.")
+                    diagnostics.record("Could not load", problem)
                     self._loaded.emit(job.key, f"Could not load: {problem}")
                     continue
                 model = job.key
@@ -183,6 +185,7 @@ class ModelManager(QObject):
                     self._update_live(engine, job, job.session)
                 except Exception as problem:  # the final one may still work
                     print(f"Live text failed: {type(problem).__name__}")
+                    diagnostics.record("Live text failed", problem)
                 self.live.emit(job.session)
             else:
                 text, failed = "", False
@@ -191,6 +194,7 @@ class ModelManager(QObject):
                         text = engine.transcribe(job.audio, job.language)
                 except Exception as problem:  # keep Skaz running
                     print(f"Transcription failed: {type(problem).__name__}")
+                    diagnostics.record("Transcription failed", problem)
                     failed = True
                 wait = time.perf_counter() - job.asked
                 speech = len(job.audio) / SAMPLE_RATE

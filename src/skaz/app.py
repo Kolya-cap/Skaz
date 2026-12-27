@@ -5,14 +5,17 @@ Lives in the menu bar and shows the Widget during a Dictation.
 
 import argparse
 import math
+import platform
 import signal
 import sys
 from collections.abc import Callable
 from datetime import date
 from functools import partial
+from importlib.metadata import version
 from pathlib import Path
 
 from PySide6.QtCore import (
+    QLockFile,
     QPointF,
     QSettings,
     QStandardPaths,
@@ -20,8 +23,15 @@ from PySide6.QtCore import (
     QTimer,
 )
 from PySide6.QtGui import QAction, QActionGroup, QIcon, QPainter, QPixmap
-from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
+from PySide6.QtWidgets import (
+    QApplication,
+    QMenu,
+    QMessageBox,
+    QSystemTrayIcon,
+    QWidget,
+)
 
+from skaz import diagnostics
 from skaz.dictation import Audio, Dictation, is_silent
 from skaz.history import History
 from skaz.model_manager import LiveSession, ModelManager, Result, Speech
@@ -29,7 +39,7 @@ from skaz.models import CATALOG
 from skaz.models_box import ModelsBox
 from skaz.recorder import SAMPLE_RATE, Recorder, microphones
 from skaz.settings_window import HotkeyBox, SettingsWindow
-from skaz.stats import Entry, Stats
+from skaz.stats import Entry, Stats, summarize
 from skaz.stats_window import StatsWindow
 from skaz.widget import Widget
 
@@ -113,14 +123,28 @@ def main() -> None:
     wake.timeout.connect(lambda: None)
     wake.start(200)
 
+    data = QStandardPaths.StandardLocation.GenericDataLocation
+    folder = Path(QStandardPaths.writableLocation(data)) / "Skaz"
+    folder.mkdir(parents=True, exist_ok=True)
+    # Two copies would both answer the Hotkey.
+    lock = QLockFile(str(folder / "skaz.lock"))
+    lock.setStaleLockTime(0)  # held for as long as Skaz runs
+    if not lock.tryLock(0) and lock.error() == lock.LockError.LockFailedError:
+        macos.activate()
+        QMessageBox.information(
+            None,
+            "Skaz",
+            "Skaz is already running. Look for its ring in the menu bar.",
+        )
+        return
+    diagnostics.start(folder)
+
     settings = QSettings("Skaz", "Skaz")
     hold = bool(settings.value("hold", False, type=bool))
     language = str(settings.value("language", ""))
     microphone = str(settings.value("microphone", ""))
     live_text = bool(settings.value("live_text", True, type=bool))
     keep_history = bool(settings.value("keep_history", True, type=bool))
-    data = QStandardPaths.StandardLocation.GenericDataLocation
-    folder = Path(QStandardPaths.writableLocation(data)) / "Skaz"
     history = History(folder / "history.json")
     stats = Stats(folder / "stats.jsonl")
     default_hotkey = (macos.SPACE, macos.OPTION | macos.SHIFT, "⌥⇧Space")
@@ -305,9 +329,7 @@ def main() -> None:
         hint.setText(f"{label} to dictate")
         return ""
 
-    error = register_hotkey(hotkey[0], hotkey[1])
-    if error:
-        raise SystemExit(f"{hotkey[2]}: {error} Quit the other Skaz?")
+    hotkey_error = register_hotkey(hotkey[0], hotkey[1])
 
     def pick_keep_history(keep: bool) -> None:
         nonlocal keep_history
@@ -361,6 +383,24 @@ def main() -> None:
         QApplication.clipboard().setText(text)
         print(f"Copied {len(text)} characters from History.")
 
+    def copy_diagnostics() -> None:
+        # No name: many carry the one of their owner ("Anna's AirPods").
+        used = "picked in the menu" if microphone else "system default"
+        facts = [
+            f"Skaz {version('skaz')}, macOS {platform.mac_ver()[0]}",
+            macos.computer(),
+            "Speech models: "
+            + ", ".join(f"{k} {s.kind}" for k, s in manager.states.items()),
+            f"Microphone: {used}",
+            f"Hotkey: {hotkey[2]}, {'hold' if dictation.hold else 'toggle'}",
+            f"Language: {language or 'automatic'}",
+            f"Live text: {'on' if live_text else 'off'}",
+        ]
+        text = diagnostics.report(facts, summarize(stats.entries()), folder)
+        QApplication.clipboard().setText(text)
+        if not dictation.recording:
+            widget.flash("✓ Diagnostics copied", "Paste them into a message")
+
     menu = QMenu()
     hint = menu.addAction(f"{hotkey[2]} to dictate")
     hint.setEnabled(False)
@@ -408,6 +448,7 @@ def main() -> None:
     menu.addSeparator()
     menu.addAction("Stats…", open_stats)
     menu.addAction("Settings…", open_settings)
+    menu.addAction("Copy diagnostics", copy_diagnostics)
     menu.addAction("Quit Skaz", app.quit)
 
     def on_model_change(key: str) -> None:
@@ -431,6 +472,10 @@ def main() -> None:
         open_settings()
     tray.setContextMenu(menu)
     tray.show()
+    if hotkey_error:
+        print(f"{hotkey[2]}: {hotkey_error}")
+        widget.flash(f"{hotkey[2]} is taken", "Pick another in Settings")
+        open_settings()
 
     print(f"Skaz is in the menu bar. {hotkey[2]} to dictate.")
     app.exec()

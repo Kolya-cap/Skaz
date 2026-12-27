@@ -24,6 +24,7 @@ Skaz lives in the menu bar. From there you pick the speech model and language, c
 - Audio and text stay on your computer. Skaz goes online only to download speech models: the default one on first launch, others when you click Download.
 - History keeps your last 10 texts so you can copy one again. It lives in a file only you can read, in `~/Library/Application Support/Skaz`. Clear it in the menu or turn it off in Settings.
 - No telemetry, analytics or crash reporting. Stats are plain numbers in `~/Library/Application Support/Skaz`, and they never contain your text. See and clear them in the menu.
+- Errors go to `errors.log` in the same folder, without your text. **Copy diagnostics** in the menu copies them with your settings and stats, so you can send them when you ask for help. Skaz itself sends nothing.
 - Why we decided this: [ADR 0002](docs/adr/0002-nothing-leaves-the-computer.md).
 
 ## Platforms
@@ -86,7 +87,7 @@ To keep Skaz running after you close the terminal, start it in the background in
 nohup uv run skaz > /tmp/skaz.log 2>&1 & disown
 ```
 
-Run only one Skaz at a time. The terminal and the log show only how many characters were copied, never the text.
+Only one Skaz runs at a time: a second one says so and quits. The terminal and the log show only how many characters were copied, never the text.
 
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to send changes.
 - [AGENTS.md](AGENTS.md): rules for AI coding agents. Useful for humans too.
