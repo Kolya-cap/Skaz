@@ -11,14 +11,17 @@ import numpy as np
 
 from skaz.dictation import (
     FRAME,
+    SILENCE,
     Audio,
     collapse_loops,
+    far_stretches,
     is_silent,
     loudness,
+    without,
 )
 from skaz.live import RATE, LiveText, StreamText
 
-LONGEST = 30 * RATE  # the most Parakeet gets at once
+LONGEST = 30 * RATE  # the most a Speech model gets at once
 # Freed memory MLX may keep for reuse, in bytes. Its own limit is gigabytes.
 SPARE_MEMORY = 256 * 1024**2
 
@@ -55,53 +58,81 @@ class Whisper:
         self._heard: set[str] = set()  # languages the user speaks
 
     def transcribe(self, audio: Audio, language: str) -> str:
-        if len(audio) <= 30 * RATE:
-            text = self._short(audio, language)
-            if text is not None:
-                return text
-        import mlx_whisper
-
-        result = mlx_whisper.transcribe(
-            audio, path_or_hf_repo=self._path, language=language or None
-        )
-        return collapse_loops(str(result["text"])).strip()
-
-    def _short(self, audio: Audio, language: str) -> str | None:
-        """Up to 30 s in one pass, or None if the result looks wrong.
-
-        Twice as fast as mlx_whisper.transcribe, which encodes the audio a
-        second time to detect the language.
-        """
-        model, features = self._encode(audio)
+        far, limit = far_stretches(audio)
+        parts = pieces(without(audio, far))
+        seen = self._encode(parts[0])
         if not language:
-            _, odds = model.detect_language(features)
-            language = max(odds, key=odds.get)
-        result, heard_until = self._decode(model, features, language, True)
+            language, sure = self._language(seen)
+            if sure:
+                self._heard.add(language)
+        strangers = [
+            s for s in far if not self._mine(audio[slice(*s)], language)
+        ]
+        if strangers != far:  # the user leaned back
+            parts = pieces(without(audio, strangers))
+            seen = self._encode(parts[0])
+        texts = [self._part(parts[0], seen, language, limit)]
+        texts += [
+            self._part(part, self._encode(part), language, limit)
+            for part in parts[1:]
+        ]
+        return " ".join(texts).strip()
+
+    def _language(self, seen: tuple[Any, Any]) -> tuple[str, bool]:
+        """The language spoken and whether that is certain.
+
+        If not, one the user spoke before is more likely: people nearby can
+        make Russian look like Greek, and a word or two like Portuguese.
+        """
+        model, features = seen
+        _, odds = model.detect_language(features)
+        best = max(odds, key=odds.get)
+        sure = odds[best] >= 0.9
+        if self._heard and not sure:
+            best = max(self._heard, key=odds.get)
+        return best, sure
+
+    def _mine(self, audio: Audio, language: str) -> bool:
+        """Whether a quiet stretch is in a language the user speaks."""
+        if is_silent(audio):
+            return False
+        model, features = self._encode(audio[:LONGEST])
+        _, odds = model.detect_language(features)
+        return max(odds, key=odds.get) in self._heard | {language}
+
+    def _part(
+        self, audio: Audio, seen: tuple[Any, Any], language: str, limit: float
+    ) -> str:
+        """Up to 30 s, in one pass unless the result looks wrong."""
+        result, heard_until = self._decode(*seen, language, True)
         # The first two are the library's own limits for trying again.
         looping = result.compression_ratio > 2.4
         unsure = result.avg_logprob < -1
-        rest = audio[int(heard_until * RATE) :]
-        if looping or unsure or not is_silent(rest[RATE // 2 :]):
-            return None
-        return str(result.text).strip()
+        rest = audio[int(heard_until * RATE) + RATE // 2 :]
+        missed = loudness(rest).max(initial=0) >= max(limit, SILENCE)
+        if not (looping or unsure or missed):
+            return str(result.text).strip()
+        import mlx_whisper
+
+        # Left alone, the library goes on to temperature 1. There Whisper
+        # makes up words such as "framedями".
+        again = mlx_whisper.transcribe(
+            audio,
+            path_or_hf_repo=self._path,
+            language=language,
+            temperature=(0.0, 0.2, 0.4),
+            condition_on_previous_text=False,
+        )
+        return collapse_loops(str(again["text"])).strip()
 
     def live(self, language: str) -> Live:
         return LiveText(lambda audio: self._quick(audio, language))
 
     def _quick(self, audio: Audio, language: str) -> str:
         """One pass for Live text, up to 30 s of audio."""
-        model, features = self._encode(audio)
-        if not language:
-            _, odds = model.detect_language(features)
-            # A word or two is too little to tell: Russian came out as
-            # Portuguese. Choose among languages heard before.
-            if len(audio) < 3 * RATE and self._heard:
-                language = max(self._heard, key=odds.get)
-            else:
-                language = max(odds, key=odds.get)
-                if len(audio) >= 3 * RATE:
-                    self._heard.add(language)
-        result, _ = self._decode(model, features, language, False)
+        seen = self._encode(audio)
+        language = language or self._language(seen)[0]
+        result, _ = self._decode(*seen, language, False)
         return collapse_loops(str(result.text)).strip()
 
     def _encode(self, audio: Audio) -> tuple[Any, Any]:

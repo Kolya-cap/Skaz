@@ -1,7 +1,13 @@
 import numpy as np
 import numpy.typing as npt
 
-from skaz.dictation import Dictation, collapse_loops, is_silent
+from skaz.dictation import (
+    Dictation,
+    collapse_loops,
+    far_stretches,
+    is_silent,
+    without,
+)
 
 RATE = 16_000
 
@@ -23,6 +29,28 @@ def test_quiet_speech_level_is_not_silent() -> None:
     burst = np.concatenate([np.zeros(RATE, np.float32), tone(0.05, 0.2)])
     assert not is_silent(quiet)
     assert not is_silent(burst)
+
+
+def test_people_nearby_are_found_and_cut_out() -> None:
+    user, others = tone(0.1, 3), tone(0.03, 6)
+    audio = np.concatenate([user, others, user, others])
+    stretches, limit = far_stretches(audio)
+    assert len(stretches) == 2
+    for start, end in stretches:
+        assert np.abs(audio[start:end]).max() < 0.04  # none of the user
+    assert 0.03 < limit < 0.1
+    rest = without(audio, stretches)
+    assert len(rest) < len(audio) - 8 * RATE
+    assert np.count_nonzero(np.abs(rest) > 0.09) == np.count_nonzero(
+        np.abs(audio) > 0.09
+    )
+
+
+def test_short_pauses_and_quieter_words_stay() -> None:
+    pause = np.concatenate([tone(0.1, 2), tone(0.02, 2), tone(0.1, 2)])
+    softer = np.concatenate([tone(0.1, 3), tone(0.07, 5)])
+    for audio in (pause, softer, tone(0.1, 0.5)):
+        assert far_stretches(audio)[0] == []
 
 
 def make(hold: bool) -> tuple[Dictation, list[str]]:
