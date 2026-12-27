@@ -16,6 +16,7 @@ Skaz is local voice dictation: Hotkey, speak, Transcript on the clipboard. Pytho
 - Setup: `uv sync`
 - Check, must pass before every PR: `uv run ruff check && uv run ruff format --check && uv run mypy && uv run pytest`
 - Fix formatting: `uv run ruff format`
+- Build the Mac app: `mac/build.sh`
 
 ## Code
 

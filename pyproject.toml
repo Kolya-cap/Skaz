@@ -33,6 +33,9 @@ dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.8",
 ]
+mac = [
+    "pyinstaller>=6.22.3 ; sys_platform == 'darwin'",
+]
 
 [tool.uv]
 # Packages Skaz never uses, about 800 MB. mlx-whisper wants PyTorch to convert

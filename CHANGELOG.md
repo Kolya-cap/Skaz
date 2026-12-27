@@ -7,6 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follo
 
 ### Added
 
+- `mac/build.sh` builds Skaz.app and a disk image for macOS 15 and later on Apple Silicon: about 280 MB, 62 MB to download.
 - Copy diagnostics in the menu: settings, Stats and recent errors as text you can send when something goes wrong. Errors are kept in a small file on this computer, also when Skaz crashes, and never contain your text.
 - Only one Skaz runs at a time. Starting a second one says that Skaz is already in the menu bar.
 - Stats in the menu: Dictations, time spoken, usual wait and failures for each Speech model. Only numbers, only on this computer.
