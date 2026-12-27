@@ -283,13 +283,16 @@ def make_overlay(view: int) -> None:
 
 def computer() -> str:
     """The chip and the memory, such as "Apple M1, 16 GB"."""
-    chip = ctypes.create_string_buffer(64)
-    size = ctypes.c_size_t(len(chip))
-    ctypes.CDLL(None).sysctlbyname(
-        b"machdep.cpu.brand_string", chip, ctypes.byref(size), None, 0
-    )
-    memory = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
-    return f"{chip.value.decode()}, {memory / 1024**3:.0f} GB"
+    chip, memory = ctypes.create_string_buffer(64), ctypes.c_uint64()
+    for name, value in (
+        (b"machdep.cpu.brand_string", chip),
+        (b"hw.memsize", memory),
+    ):
+        size = ctypes.c_size_t(ctypes.sizeof(value))
+        ctypes.CDLL(None).sysctlbyname(
+            name, ctypes.byref(value), ctypes.byref(size), None, 0
+        )
+    return f"{chip.value.decode()}, {memory.value / 1024**3:.0f} GB"
 
 
 def activate() -> None:
