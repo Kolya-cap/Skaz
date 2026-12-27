@@ -70,6 +70,10 @@ _Avoid_: log, journal
 Numbers about past Dictations, such as durations, the Speech model used and errors, kept only on this computer. Stats never contain Transcript text.
 _Avoid_: telemetry, analytics
 
+**Diagnostics**:
+A text with the settings, Stats and recent errors that the user copies and sends by hand when asking for help. It never contains Transcript text.
+_Avoid_: crash report, telemetry
+
 ### Triggering
 
 **Hotkey**:

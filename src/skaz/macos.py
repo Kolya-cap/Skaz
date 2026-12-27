@@ -281,6 +281,20 @@ def make_overlay(view: int) -> None:
     _send_int(window, _sel("setCollectionBehavior:"), 1 | 1 << 8)
 
 
+def computer() -> str:
+    """The chip and the memory, such as "Apple M1, 16 GB"."""
+    chip, memory = ctypes.create_string_buffer(64), ctypes.c_uint64()
+    for name, value in (
+        (b"machdep.cpu.brand_string", chip),
+        (b"hw.memsize", memory),
+    ):
+        size = ctypes.c_size_t(ctypes.sizeof(value))
+        ctypes.CDLL(None).sysctlbyname(
+            name, ctypes.byref(value), ctypes.byref(size), None, 0
+        )
+    return f"{chip.value.decode()}, {memory.value / 1024**3:.0f} GB"
+
+
 def activate() -> None:
     """Bring Skaz to the front, for a window the user types into."""
     nsapp = _objc.objc_getClass(b"NSApplication")
