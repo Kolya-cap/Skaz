@@ -1,6 +1,6 @@
 [project]
 name = "skaz"
-version = "0.1.0b1"
+version = "0.1.0b2"
 description = "Local voice dictation: press a hotkey, speak, get the text on your clipboard."
 readme = "README.md"
 license = "MIT"
