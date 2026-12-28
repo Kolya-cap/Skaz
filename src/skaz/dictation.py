@@ -25,6 +25,42 @@ def is_silent(audio: Audio) -> bool:
     return bool(loudness(audio).max(initial=0.0) < SILENCE)
 
 
+def has_voice(audio: Audio) -> bool:
+    """Whether someone speaks aloud, however quietly.
+
+    A voice repeats itself at its pitch, 70 to 400 times a second. Noise,
+    key clicks and breath do not, and neither does whispering.
+    """
+    size, step, rate = 800, 320, 10 * FRAME  # 50 ms windows every 20 ms
+    if len(audio) < size:
+        return False
+    windows = np.lib.stride_tricks.sliding_window_view(audio, size)[::step]
+    loud = np.sqrt((windows**2).mean(axis=1)) >= 0.003
+    shape = np.hanning(size)
+    power = np.abs(np.fft.rfft(windows * shape, 2048)) ** 2
+    hertz = np.fft.rfftfreq(2048, 1 / rate)
+    power[:, (hertz < 80) | (hertz > 1200)] = 0
+    # How much the sound resembles itself a moment later, 1 at most. The
+    # window fades out at its ends, so compare with the window alone.
+    alike = np.fft.irfft(power)
+    fade = np.fft.irfft(np.abs(np.fft.rfft(shape, 2048)) ** 2)
+    pitch = slice(rate // 400, rate // 70)
+    best = (alike[:, pitch] / fade[pitch]).max(axis=1) * fade[0]
+    voiced = loud & (best > 0.8 * alike[:, 0])
+    # Measured in a row: noise 1, one short word 6, a sentence 11 and more.
+    return bool(np.convolve(voiced, np.ones(4), "valid").max(initial=0) == 4)
+
+
+def without_inventions(text: str, audio: Audio) -> str:
+    """Whisper writes "Thank you." or "Subtitles by ..." when nobody speaks.
+
+    It is as sure of that as of real text. But it is a few words at most, so
+    whispering a sentence still works.
+    """
+    words = {w.strip(".,!?…-").lower() for w in text.split()}
+    return text if len(words) >= 4 or has_voice(audio) else ""
+
+
 def far_stretches(audio: Audio) -> tuple[list[tuple[int, int]], float]:
     """Where everyone is clearly quieter than the user, for 2 s or more.
 

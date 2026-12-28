@@ -5,8 +5,10 @@ from skaz.dictation import (
     Dictation,
     collapse_loops,
     far_stretches,
+    has_voice,
     is_silent,
     without,
+    without_inventions,
 )
 
 RATE = 16_000
@@ -29,6 +31,35 @@ def test_quiet_speech_level_is_not_silent() -> None:
     burst = np.concatenate([np.zeros(RATE, np.float32), tone(0.05, 0.2)])
     assert not is_silent(quiet)
     assert not is_silent(burst)
+
+
+def noise(level: float, seconds: float = 3.0) -> npt.NDArray[np.float32]:
+    samples = np.random.default_rng(0).standard_normal(int(RATE * seconds))
+    return (samples * level).astype(np.float32)
+
+
+def clicks() -> npt.NDArray[np.float32]:
+    fade = np.exp(-np.arange(RATE // 2) / 90).astype(np.float32)
+    return noise(0.002) + noise(0.3) * np.tile(fade, 6)
+
+
+def test_a_quiet_voice_is_told_from_louder_noise() -> None:
+    word = np.concatenate([noise(0.002, 1), tone(0.011, 0.2)])
+    assert has_voice(tone(0.1))
+    assert has_voice(word + noise(0.002, 1.2))
+    for sound in (noise(0.02), clicks(), noise(0.02, 0.01)):
+        assert not has_voice(sound)
+
+
+def test_text_whisper_invents_without_a_voice_is_dropped() -> None:
+    credits = "Продолжение следует... Продолжение следует..."
+    for sound in (noise(0.02), clicks()):
+        assert not is_silent(sound)
+        assert without_inventions(credits, sound) == ""
+        assert without_inventions("Thank you.", sound) == ""
+    assert without_inventions("Спасибо.", tone(0.1)) == "Спасибо."
+    whispered = "can you hear me"
+    assert without_inventions(whispered, noise(0.02)) == whispered
 
 
 def test_people_nearby_are_found_and_cut_out() -> None:
