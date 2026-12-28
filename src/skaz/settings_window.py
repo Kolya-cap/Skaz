@@ -1,10 +1,10 @@
-"""The Settings window: Hotkey, Speech models and History."""
+"""The Settings window: Hotkey, Speech models, History and login."""
 
 from collections.abc import Callable
 from typing import override
 
 from PySide6.QtCore import QKeyCombination, Qt, QTimer
-from PySide6.QtGui import QFocusEvent, QKeyEvent, QKeySequence
+from PySide6.QtGui import QFocusEvent, QKeyEvent, QKeySequence, QShowEvent
 from PySide6.QtWidgets import (
     QCheckBox,
     QLabel,
@@ -150,6 +150,38 @@ class HotkeyBox(QWidget):
         layout.addWidget(status)
 
 
+class LoginBox(QWidget):
+    """Starts Skaz at login. macOS keeps the choice, not Skaz."""
+
+    def __init__(
+        self, is_on: Callable[[], bool], turn: Callable[[bool], str]
+    ) -> None:
+        super().__init__()
+        self._is_on, self._turn = is_on, turn
+        self._switch = QCheckBox("Start Skaz when you log in")
+        self._switch.clicked.connect(self._on_click)
+        self._problem = QLabel()
+        self._problem.setWordWrap(True)
+        self._problem.setStyleSheet(f"color: {RED};")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self._switch)
+        layout.addWidget(self._problem)
+        self._problem.hide()
+
+    @override
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        # It can also be changed in System Settings.
+        self._switch.setChecked(self._is_on())
+
+    def _on_click(self, on: bool) -> None:
+        problem = self._turn(on)
+        self._switch.setChecked(self._is_on())
+        self._problem.setText(problem)
+        self._problem.setVisible(bool(problem))
+
+
 class SettingsWindow(QWidget):
     def __init__(
         self,
@@ -157,6 +189,7 @@ class SettingsWindow(QWidget):
         models: QWidget,
         keep_history: bool,
         pick_keep_history: Callable[[bool], None],
+        login: QWidget | None,
     ) -> None:
         super().__init__()
         self.setWindowTitle("Skaz Settings")
@@ -167,11 +200,14 @@ class SettingsWindow(QWidget):
         hint.setStyleSheet("color: #8e8e93; font-size: 11px;")
         layout = QVBoxLayout(self)
         layout.setSpacing(8)
-        for title, parts in (
+        sections: list[tuple[str, list[QWidget]]] = [
             ("Hotkey", [hotkey]),
             ("Speech models", [models]),
             ("History", [keep, hint]),
-        ):
+        ]
+        if login:
+            sections.append(("Login", [login]))
+        for title, parts in sections:
             layout.addWidget(QLabel(f"<h3>{title}</h3>"))
             for part in parts:
                 layout.addWidget(part)

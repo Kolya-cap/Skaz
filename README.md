@@ -17,7 +17,7 @@ Local voice dictation. Press a hotkey, speak, and the text lands on your clipboa
 
 Press <kbd>Esc</kbd> to cancel. You can change the hotkey, or switch to hold mode, where Skaz listens while you hold the key.
 
-Skaz lives in the menu bar. From there you pick the speech model and language, copy one of your last 10 texts again, and see your stats.
+Skaz lives in the menu bar. From there you pick the speech model and language, copy one of your last 10 texts again, and see your stats. The app can also start when you log in: turn that on in Settings.
 
 ## Privacy
 

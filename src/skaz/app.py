@@ -16,13 +16,22 @@ from pathlib import Path
 
 from PySide6.QtCore import (
     QLockFile,
+    QMicrophonePermission,
     QPointF,
     QSettings,
     QStandardPaths,
     Qt,
     QTimer,
+    QUrl,
 )
-from PySide6.QtGui import QAction, QActionGroup, QIcon, QPainter, QPixmap
+from PySide6.QtGui import (
+    QAction,
+    QActionGroup,
+    QDesktopServices,
+    QIcon,
+    QPainter,
+    QPixmap,
+)
 from PySide6.QtWidgets import (
     QApplication,
     QMenu,
@@ -38,7 +47,7 @@ from skaz.model_manager import LiveSession, ModelManager, Result, Speech
 from skaz.models import CATALOG
 from skaz.models_box import ModelsBox
 from skaz.recorder import SAMPLE_RATE, Recorder, microphones
-from skaz.settings_window import HotkeyBox, SettingsWindow
+from skaz.settings_window import HotkeyBox, LoginBox, SettingsWindow
 from skaz.stats import Entry, Stats, summarize
 from skaz.stats_window import StatsWindow
 from skaz.widget import Widget
@@ -237,8 +246,33 @@ def main() -> None:
     live_timer.timeout.connect(update_live)
     manager.live.connect(show_live, Qt.ConnectionType.QueuedConnection)
 
+    no_access = QMessageBox()
+    no_access.setText("Skaz has no access to the microphone")
+    no_access.setInformativeText(
+        "Turn Skaz on in System Settings > Privacy & Security > Microphone. "
+        "Then quit Skaz and open it again."
+    )
+    no_access.addButton("Not now", QMessageBox.ButtonRole.RejectRole)
+    no_access.addButton(
+        "Open System Settings", QMessageBox.ButtonRole.AcceptRole
+    ).clicked.connect(
+        lambda: QDesktopServices.openUrl(QUrl(macos.MICROPHONE_SETTINGS))
+    )
+
+    def microphone_denied() -> bool:
+        """Whether macOS blocks the microphone; if so, tell the user."""
+        access = app.checkPermission(QMicrophonePermission())
+        if access != Qt.PermissionStatus.Denied:
+            return False
+        bring_up(no_access)
+        return True
+
     def start() -> None:
         nonlocal unregister_escape, live
+        # Without access macOS records silence and reports no error.
+        if microphone_denied():
+            dictation.recording = False
+            return
         if not manager.usable():
             dictation.recording = False
             widget.flash("No Speech model yet", "See Settings in the menu")
@@ -338,11 +372,17 @@ def main() -> None:
         if not keep:
             history.clear()
 
+    # Only the app can open at login and ask for the microphone. From a
+    # terminal macOS would take the terminal for Skaz.
+    is_app = bool(getattr(sys, "frozen", False))
     settings_window = SettingsWindow(
         HotkeyBox(hotkey[2], pause_hotkey, apply_hotkey, resume_hotkey),
         ModelsBox(manager),
         keep_history,
         pick_keep_history,
+        LoginBox(macos.starts_at_login, macos.start_at_login)
+        if is_app
+        else None,
     )
 
     stats_window = StatsWindow(stats)
@@ -476,6 +516,12 @@ def main() -> None:
         print(f"{hotkey[2]}: {hotkey_error}")
         widget.flash(f"{hotkey[2]} is taken", "Pick another in Settings")
         open_settings()
+
+    if is_app:
+        # Now, not in the middle of the first Dictation. macOS asks only once.
+        app.requestPermission(
+            QMicrophonePermission(), app, lambda _: microphone_denied()
+        )
 
     print(f"Skaz is in the menu bar. {hotkey[2]} to dictate.")
     app.exec()
