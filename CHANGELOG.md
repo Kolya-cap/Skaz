@@ -11,7 +11,7 @@ The first version for testers.
 
 ### Added
 
-- [Skaz on your Mac](docs/mac-app.md): how to install, use, update and remove the app.
+- [Skaz on your Mac](docs/mac-app.md): how to install and use the app.
 - The app asks for the microphone when it starts, not in the middle of your first Dictation. If macOS blocks the microphone, Skaz says so and opens the right page of System Settings. Before, it said "Heard only silence".
 - The app can start when you log in. It is off until you turn it on in Settings.
 - `mac/build.sh` builds Skaz.app and a disk image for macOS 15 and later on Apple Silicon: about 280 MB, 62 MB to download.
