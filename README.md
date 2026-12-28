@@ -7,7 +7,7 @@
 
 Local voice dictation. Press a hotkey, speak, and the text lands on your clipboard, ready to paste into any chat. Your speech is recognized on your own computer and never leaves it.
 
-> **Status: early prototype.** On a Mac with Apple Silicon you can try dictation from the terminal, see [For developers](#for-developers). There is no app to install yet.
+> **Status: test version.** You can install the app on a Mac with Apple Silicon and macOS 15 or later. [Skaz on your Mac](docs/mac-app.md) shows how.
 
 ## How it will work
 
@@ -56,10 +56,10 @@ Later, an optional cleanup step will let a small local language model remove fil
 
 1. Repository and docs (done)
 2. Benchmark of speech models (done: Whisper large-v3-turbo is the default)
-3. macOS app: menu bar, hotkey, widget, clipboard (now)
-4. Model downloads, history, stats, live text
-5. Cleanup with a local language model
-6. macOS app bundle for testers
+3. macOS app: menu bar, hotkey, widget, clipboard (done)
+4. Model downloads, history, stats, live text (done)
+5. Cleanup with a local language model (paused: the small model we tried missed too much)
+6. macOS app bundle for testers (now)
 7. Windows and Linux
 
 ## For developers
@@ -73,7 +73,7 @@ uv sync
 uv run ruff check && uv run ruff format --check && uv run mypy && uv run pytest
 ```
 
-Try dictation on a Mac with Apple Silicon. Until there is an app bundle, start Skaz from the terminal:
+To try your changes on a Mac with Apple Silicon, quit the Skaz app if it runs and start Skaz from the terminal:
 
 ```bash
 uv run skaz
