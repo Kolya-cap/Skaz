@@ -5,6 +5,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follo
 
 ## [Unreleased]
 
+## [0.1.0-beta.2] - 2026-12-28
+
+### Fixed
+
+- Whisper no longer writes "Thank you." or "Продолжение следует..." when you say nothing but there is some noise, such as a key click or breathing. Whispering still works from four words on.
+
 ## [0.1.0-beta.1] - 2026-12-28
 
 The first version for testers.

@@ -1059,7 +1059,7 @@ wheels = [
 
 [[package]]
 name = "skaz"
-version = "0.1.0b1"
+version = "0.1.0b2"
 source = { editable = "." }
 dependencies = [
     { name = "gigaam-mlx", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'" },

@@ -20,6 +20,7 @@ from skaz.dictation import (
     is_silent,
     loudness,
     without,
+    without_inventions,
 )
 from skaz.live import RATE, LiveText, StreamText
 
@@ -125,7 +126,7 @@ class Whisper:
         rest = audio[int(heard_until * RATE) + RATE // 2 :]
         missed = loudness(rest).max(initial=0) >= max(limit, SILENCE)
         if not (looping or unsure or missed):
-            return str(result.text).strip()
+            return without_inventions(str(result.text).strip(), audio)
         import mlx_whisper
 
         # Left alone, the library goes on to temperature 1. There Whisper
@@ -137,7 +138,8 @@ class Whisper:
             temperature=(0.0, 0.2, 0.4),
             condition_on_previous_text=False,
         )
-        return collapse_loops(str(again["text"])).strip()
+        text = collapse_loops(str(again["text"])).strip()
+        return without_inventions(text, audio)
 
     def live(self, language: str) -> Live:
         return LiveText(lambda audio: self._quick(audio, language))
@@ -147,7 +149,8 @@ class Whisper:
         seen = self._encode(audio)
         language = language or self._language(seen)[0]
         result, _ = self._decode(*seen, language, False)
-        return collapse_loops(str(result.text)).strip()
+        text = collapse_loops(str(result.text)).strip()
+        return without_inventions(text, audio)
 
     def _encode(self, audio: Audio) -> tuple[Any, Any]:
         import mlx.core as mx
