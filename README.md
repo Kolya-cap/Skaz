@@ -11,7 +11,7 @@ Local voice dictation. Press a hotkey, speak, and the text lands on your clipboa
 
 ## How it will work
 
-1. Press <kbd>⌥ Option</kbd> <kbd>⇧ Shift</kbd> <kbd>Space</kbd> and start speaking. On Windows and Linux the hotkey is <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Space</kbd>.
+1. Press <kbd>⌥ Option</kbd> <kbd>⇧ Shift</kbd> <kbd>Space</kbd> and start speaking.
 2. A small widget shows that Skaz is listening. The recognized text appears in it phrase by phrase.
 3. Press the hotkey again. The text is on your clipboard: paste it with <kbd>⌘ Cmd</kbd> <kbd>V</kbd>.
 
@@ -29,7 +29,7 @@ Skaz lives in the menu bar. From there you pick the speech model and language, c
 
 ## Platforms
 
-macOS on Apple Silicon comes first. Windows and Linux follow later.
+Skaz runs only on Macs with Apple Silicon. On other computers try [Handy](https://github.com/cjpais/Handy): it is free, open source and works offline too. Why only Macs: [ADR 0005](docs/adr/0005-mac-only.md).
 
 ## Speech models
 
@@ -59,8 +59,9 @@ Later, an optional cleanup step will let a small local language model remove fil
 3. macOS app: menu bar, hotkey, widget, clipboard (done)
 4. Model downloads, history, stats, live text (done)
 5. Cleanup with a local language model (paused: the small model we tried missed too much)
-6. macOS app bundle for testers (now)
-7. Windows and Linux
+6. macOS app for testers (now): 4-bit Whisper inside the app, unloading the model when idle, a build with the new macOS SDK
+7. Glass widget on the current code, then we decide whether a Swift prototype is needed
+8. The rest of the look: one style for the whole app ([#24](https://github.com/Kolya-cap/Skaz/issues/24)), settings in the window instead of the menu ([#17](https://github.com/Kolya-cap/Skaz/issues/17)), a widget that grows out of the menu bar ([#9](https://github.com/Kolya-cap/Skaz/issues/9))
 
 ## For developers
 
