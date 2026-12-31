@@ -4,7 +4,7 @@ Rules for AI coding agents working on Skaz. Humans: start with `README.md`.
 
 ## Project
 
-Skaz is local voice dictation: Hotkey, speak, Transcript on the clipboard. Python, macOS on Apple Silicon first, Windows and Linux later. Status and stages: `README.md`.
+Skaz is local voice dictation: Hotkey, speak, Transcript on the clipboard. Python, only for Macs with Apple Silicon (ADR 0005). Status and stages: `README.md`.
 
 ## Read first
 
@@ -23,7 +23,7 @@ Skaz is local voice dictation: Hotkey, speak, Transcript on the clipboard. Pytho
 - Make the smallest change that fully solves the task. No unrequested features, options or abstractions. Standard library and existing dependencies first.
 - PEP 8, enforced by ruff with line length 79. Full type hints, mypy strict.
 - New non-trivial logic gets a small test. Generate test audio in code, never from files.
-- Code must run on macOS, Windows and Linux. Keep platform-specific code behind a small module per platform.
+- CI runs the check on macOS and Ubuntu, and Ubuntu has neither MLX nor macOS APIs. Keep macOS API calls in `macos.py`, and import it and the MLX packages inside functions.
 
 ## Privacy and security
 

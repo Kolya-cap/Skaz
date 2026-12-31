@@ -9,7 +9,7 @@ Skaz is an early prototype. Small, focused pull requests are the easiest to revi
 
 ## Before you open a pull request
 
-Run the check. CI runs the same steps on macOS, Windows and Linux.
+Run the check. CI runs the same steps on macOS and Ubuntu.
 
 ```bash
 uv run ruff check && uv run ruff format --check && uv run mypy && uv run pytest
